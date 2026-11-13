@@ -1,4 +1,5 @@
 #include "../../../include/crystalPlasticity.h"
+#include <cmath>
 #include <iostream>
 #include <fstream>
 
@@ -26,6 +27,10 @@ void crystalPlasticity<dim>::init(unsigned int num_quad_points)
 
   double m_norm , n_norm ;
   unsigned int n_Tslip_systems_Real_SinglePhase,n_Tslip_systems_Real;
+  // The -1 sentinel requireDeckList allows would wrap the arithmetic below.
+  AssertThrow(this->userInputs.numSlipSystems1 != dealii::numbers::invalid_unsigned_int,
+              dealii::ExcMessage("\"Number of Slip Systems\" is not set, and the crystal-plasticity "
+                                 "model cannot run without it. Declare it."));
   n_slip_systems_SinglePhase=this->userInputs.numSlipSystems1;
   n_Tslip_systems_SinglePhase=n_slip_systems_SinglePhase;
   if(this->userInputs.enableTwinning1){
@@ -224,6 +229,18 @@ void crystalPlasticity<dim>::init(unsigned int num_quad_points)
   //load rot, rotnew and VoxelData
   for (unsigned int cell=0; cell<num_local_cells; cell++){
     unsigned int materialID=cellOrientationMap[cell];
+    // Checked before narrowing to unsigned; the label is rank-local, so abort rather than throw.
+    if (this->userInputs.enableMultiphase){
+      const double label=orientations.eulerAngles[materialID][3];
+      if (!(label>=1 && label<=numberofPhases && label==std::floor(label))){
+        abortOnRankLocalFailure("init: phase label "+std::to_string(label)+" of grain "+
+          std::to_string(materialID)+" on rank "+
+          std::to_string(Utilities::MPI::this_mpi_process(this->mpi_communicator))+
+          " is not an integer in 1.."+std::to_string(numberofPhases)+
+          ", the deck's \"Number of Phases\"; check the 5th field (the phase) of that grain's row"+
+          " in the orientations file.");
+      }
+    }
     for (unsigned int q=0; q<num_quad_points; q++){
       for (unsigned int i=0; i<dim; i++){
         rot_iter[cell][q][i]=orientations.eulerAngles[materialID][i];
@@ -349,6 +366,10 @@ void crystalPlasticity<dim>::init(unsigned int num_quad_points)
 
 
     if (numberofPhases>=2){
+      // Same wrap as phase 1.
+      AssertThrow(this->userInputs.numSlipSystems2 != dealii::numbers::invalid_unsigned_int,
+                  dealii::ExcMessage("\"Number of Slip Systems 2\" is not set, and phase 2 of this "
+                                     "multiphase deck cannot run without it. Declare it."));
       n_slip_systems=this->userInputs.numSlipSystems2;
       n_Tslip_systems=n_slip_systems;
       if(this->userInputs.enableTwinning2){
@@ -380,6 +401,9 @@ void crystalPlasticity<dim>::init(unsigned int num_quad_points)
       n_UserMatStateVar_MultiPhase[1]=n_UserMatStateVar;
 
       if (numberofPhases>=3){
+        AssertThrow(this->userInputs.numSlipSystems3 != dealii::numbers::invalid_unsigned_int,
+                    dealii::ExcMessage("\"Number of Slip Systems 3\" is not set, and phase 3 of this "
+                                       "multiphase deck cannot run without it. Declare it."));
         n_slip_systems=this->userInputs.numSlipSystems3;
         n_Tslip_systems=n_slip_systems;
         if(this->userInputs.enableTwinning3){
@@ -411,6 +435,9 @@ void crystalPlasticity<dim>::init(unsigned int num_quad_points)
         n_UserMatStateVar_MultiPhase[2]=n_UserMatStateVar;
 
         if (numberofPhases>=4){
+          AssertThrow(this->userInputs.numSlipSystems4 != dealii::numbers::invalid_unsigned_int,
+                      dealii::ExcMessage("\"Number of Slip Systems 4\" is not set, and phase 4 of this "
+                                         "multiphase deck cannot run without it. Declare it."));
           n_slip_systems=this->userInputs.numSlipSystems4;
           n_Tslip_systems=n_slip_systems;
           if(this->userInputs.enableTwinning4){

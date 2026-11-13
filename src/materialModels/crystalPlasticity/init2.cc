@@ -26,6 +26,10 @@ void crystalPlasticity<dim>::init2(unsigned int num_quad_points)
   unsigned int num_local_cells = this->triangulation.n_locally_owned_active_cells();
   F.reinit(dim, dim);
 
+  // Same guard as init().
+  AssertThrow(this->userInputs.numSlipSystems1 != dealii::numbers::invalid_unsigned_int,
+              dealii::ExcMessage("\"Number of Slip Systems\" is not set, and the crystal-plasticity "
+                                 "model cannot run without it. Declare it."));
   unsigned int n_slip_systemsWOtwin = this->userInputs.numSlipSystems1;
   unsigned int n_slip_systems= n_slip_systemsWOtwin;
   if(this->userInputs.enableTwinning1){

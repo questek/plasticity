@@ -2,6 +2,42 @@
 
 #include "../../include/userInputParameters.h"
 
+#include <stdexcept>
+#include <string>
+
+namespace {
+  // A list shorter than its declared count would be read past its end.
+  void requireDeckList(const std::vector<double> &parsed, unsigned int declared,
+                       const char *what, unsigned int phase) {
+    // -1 is the undeclared default: fine with an empty list (the phase does not use it),
+    // a missing count with a non-empty one.
+    if (declared == dealii::numbers::invalid_unsigned_int) {
+      if (parsed.empty()) {
+        return;
+      }
+      throw std::runtime_error(
+        std::string("deck parameter \"") + what + "\" lists " + std::to_string(parsed.size())
+        + " value(s), but phase " + std::to_string(phase) + " never declares the count it"
+          " describes. Declare the phase's number of slip or twin systems.");
+    }
+    if (parsed.size() < declared) {
+      throw std::runtime_error(
+        std::string("deck parameter \"") + what + "\" lists " + std::to_string(parsed.size())
+        + " value(s), but phase " + std::to_string(phase) + " declares " + std::to_string(declared)
+        + ".");
+    }
+  }
+
+  // Twinning needs the count: the -1 default wraps the twin arithmetic in init().
+  void requireTwinCount(unsigned int declared, const char *what) {
+    if (declared == dealii::numbers::invalid_unsigned_int) {
+      throw std::runtime_error(
+        std::string("twinning is enabled but deck parameter \"") + what + "\" is unset. Declare"
+        " it, or disable twinning.");
+    }
+  }
+}
+
 userInputParameters::userInputParameters(std::string inputfile, dealii::ParameterHandler & parameter_handler):
 pcout (std::cout, dealii::Utilities::MPI::this_mpi_process(MPI_COMM_WORLD)==0)
 {
@@ -52,18 +88,29 @@ pcout (std::cout, dealii::Utilities::MPI::this_mpi_process(MPI_COMM_WORLD)==0)
   tabularOutput = parameter_handler.get_bool("Tabular Output");
   tabularTimeOutput=dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Tabular Time Output Table")));
 
-  skipOutputSteps=parameter_handler.get_integer("Skip Output Steps");
   writeQuadratureOutput = parameter_handler.get_bool("Write Quadrature Output");
   writeGrainAveragedOutput = parameter_handler.get_bool("Write Grain Averaged Output");
-  skipQuadratureOutputSteps=parameter_handler.get_integer("Skip Quadrature Output Steps");
-  skipGrainAveragedOutputSteps=parameter_handler.get_integer("Skip Grain Averaged Output Steps");
-  numberOfGrainAverageDataOutput=parameter_handler.get_integer("Number of Grain Averaged Output Variables");
 
-  if(skipOutputSteps<=0)
-  skipOutputSteps=1;
+  // Read signed: the -1 not-set default would wrap in the unsigned member.
+  const int skipOutputStepsIn              = parameter_handler.get_integer("Skip Output Steps");
+  const int skipQuadratureOutputStepsIn    = parameter_handler.get_integer("Skip Quadrature Output Steps");
+  const int skipGrainAveragedOutputStepsIn = parameter_handler.get_integer("Skip Grain Averaged Output Steps");
+  const int numberOfGrainAverageDataOutputIn =
+      parameter_handler.get_integer("Number of Grain Averaged Output Variables");
 
-  if(skipQuadratureOutputSteps<=0)
-  skipQuadratureOutputSteps=1;
+  skipOutputSteps              = (skipOutputStepsIn              > 0) ? skipOutputStepsIn              : 1;
+  skipQuadratureOutputSteps    = (skipQuadratureOutputStepsIn    > 0) ? skipQuadratureOutputStepsIn    : 1;
+  skipGrainAveragedOutputSteps = (skipGrainAveragedOutputStepsIn > 0) ? skipGrainAveragedOutputStepsIn : 1;
+
+  // The grain-averaged writer fills exactly 7 columns and exits on any other count.
+  numberOfGrainAverageDataOutput =
+      (numberOfGrainAverageDataOutputIn > 0) ? numberOfGrainAverageDataOutputIn : 0;
+  AssertThrow(!(writeGrainAveragedOutput && numberOfGrainAverageDataOutput != 7),
+              dealii::ExcMessage(
+                  "Write Grain Averaged Output is true but Number of Grain Averaged "
+                  "Output Variables is " + std::to_string(numberOfGrainAverageDataOutputIn) +
+                  ". It must be 7: the grain volume and the six volume-averaged Cauchy "
+                  "stress components 11, 22, 33, 12, 13 and 23."));
 
   delT=parameter_handler.get_double("Time increments");
   criticalDeltaFCriteria=parameter_handler.get_double("critical DeltaF Criteria");
@@ -137,14 +184,47 @@ pcout (std::cout, dealii::Utilities::MPI::this_mpi_process(MPI_COMM_WORLD)==0)
   enableIndentationBCs=parameter_handler.get_bool("Use Indentation BCs");
   indentationKeyFrames=parameter_handler.get_integer("Indentation Key Frame Number");
   freezeActiveSetSteps=parameter_handler.get_integer("Indentation Active Set Freeze Iterations");
+  activeSetExtraIterationLimit=parameter_handler.get_integer("Indentation Active Set Extra Iteration Limit");
   freezeActiveSetNewIteration=parameter_handler.get_bool("Indentation Active Set Freeze on Iteration 1");
   activeSetCriterionCoefficient=parameter_handler.get_double("Active Set Criterion Coefficient");
   activeSetLambdaTolerance=parameter_handler.get_double("Active Set Lambda Tolerance");
   indentationKeyFrameTimeIncs=dealii::Utilities::string_to_int(dealii::Utilities::split_string_list(parameter_handler.get("Indentation Key Frame Increment Numbers")));
+  if (enableIndentationBCs) {
+    if (indentationKeyFrames < 2) {
+      throw std::runtime_error(
+        "deck parameter \"Indentation Key Frame Number\" is " + std::to_string(indentationKeyFrames)
+        + ", but an indentation path needs at least 2 key frames to interpolate between.");
+    }
+    if (indentationKeyFrameTimeIncs.size() < indentationKeyFrames) {
+      throw std::runtime_error(
+        "deck parameter \"Indentation Key Frame Increment Numbers\" lists "
+        + std::to_string(indentationKeyFrameTimeIncs.size()) + " value(s), but \"Indentation Key"
+          " Frame Number\" declares " + std::to_string(indentationKeyFrames) + ". Each key frame"
+          " needs its increment number.");
+    }
+    for (unsigned int j = 1; j < indentationKeyFrames; ++j) {
+      if (indentationKeyFrameTimeIncs[j] <= indentationKeyFrameTimeIncs[j-1]) {
+        throw std::runtime_error(
+          "deck parameter \"Indentation Key Frame Increment Numbers\" lists "
+          + std::to_string(indentationKeyFrameTimeIncs[j]) + " after "
+          + std::to_string(indentationKeyFrameTimeIncs[j-1]) + ", but the key frames' increment"
+            " numbers must strictly increase.");
+      }
+    }
+  }
   Indentation_BCfilename=parameter_handler.get("Indentation Boundary condition Constraint filename");
   refinementCenter=dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Refinement Zone Center")));
   refinementZoneSize=dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Refinement Zone Size")));
   refinementFactor=dealii::Utilities::string_to_int(dealii::Utilities::split_string_list(parameter_handler.get("Refinement Factor")));
+  std::size_t neededSizes = 0;
+  for (std::size_t j = 0; j < refinementFactor.size(); ++j)
+    if (refinementFactor[j] > 0) neededSizes = j + 1;
+  AssertThrow(!(enableIndentationBCs && refinementZoneSize.size() < neededSizes),
+              dealii::ExcMessage(
+                  "Use Indentation BCs is true, but \"Refinement Zone Size\" lists " +
+                  std::to_string(refinementZoneSize.size()) + " value(s) while \"Refinement "
+                  "Factor\" has a positive entry at position " + std::to_string(neededSizes) +
+                  "."));
   debugIndentation=parameter_handler.get_bool("Debug Indentation Active Set");
   continuum_Isotropic = parameter_handler.get_bool("Continuum Isotropic");
   if(continuum_Isotropic){
@@ -167,7 +247,15 @@ pcout (std::cout, dealii::Utilities::MPI::this_mpi_process(MPI_COMM_WORLD)==0)
   output_Twin = parameter_handler.get_bool("Output Twin fractions");
 
   flagUserDefinedAverageOutput = parameter_handler.get_bool("Output Userdefined Average Variable");
-  numberUserDefinedAverageOutput = parameter_handler.get_integer("Number of Output Userdefined Average Variable");
+  // Same sentinel as the grain-averaged count above.
+  const int numberUserDefinedAverageOutputIn =
+      parameter_handler.get_integer("Number of Output Userdefined Average Variable");
+  numberUserDefinedAverageOutput =
+      (numberUserDefinedAverageOutputIn > 0) ? numberUserDefinedAverageOutputIn : 0;
+  AssertThrow(!(flagUserDefinedAverageOutput && numberUserDefinedAverageOutput == 0),
+              dealii::ExcMessage(
+                  "Output Userdefined Average Variable is true but Number of Output "
+                  "Userdefined Average Variable is unset or non-positive. Set the count."));
 
   output_Var1 = parameter_handler.get_bool("Output Variable 1");
   output_Var2 = parameter_handler.get_bool("Output Variable 2");
@@ -234,6 +322,7 @@ pcout (std::cout, dealii::Utilities::MPI::this_mpi_process(MPI_COMM_WORLD)==0)
   absNonLinearTolerance=parameter_handler.get_double("Absolute nonLinear solver tolerance");
   relNonLinearTolerance=parameter_handler.get_double("Relative nonLinear solver tolerance");
   stopOnConvergenceFailure = parameter_handler.get_bool("Stop on convergence failure");
+  abortOnUnconvergedIncrement = parameter_handler.get_bool("Abort on unconverged increment");
   enableAdaptiveTimeStepping = parameter_handler.get_bool("Enable adaptive Time stepping");
   adaptiveLoadStepFactor=parameter_handler.get_double("Adaptive load step factor");
   adaptiveLoadIncreaseFactor=parameter_handler.get_double("Adaptive load increase Factor");
@@ -250,7 +339,9 @@ pcout (std::cout, dealii::Utilities::MPI::this_mpi_process(MPI_COMM_WORLD)==0)
   numberofUserMatConstants1=parameter_handler.get_integer("Number of User Material Constants 1");
   numberofUserMatStateVar1=parameter_handler.get_integer("Number of User Material State Variables 1");
   UserMatConstants1=dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("User Material Constants 1")));
+  requireDeckList(UserMatConstants1, numberofUserMatConstants1, "user material constants", 1);
   UserMatStateVar1=dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("User Material State Variables Initial Values 1")));
+  requireDeckList(UserMatStateVar1, numberofUserMatStateVar1, "user material state variables", 1);
 
   //elasticStiffness.reinit(6,6);
   elasticStiffness1.push_back(dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Elastic Stiffness row 1"))));
@@ -266,16 +357,22 @@ pcout (std::cout, dealii::Utilities::MPI::this_mpi_process(MPI_COMM_WORLD)==0)
   latentHardeningRatioFileName1=parameter_handler.get("Latent Hardening Ratio filename");
 
   initialSlipResistance1 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Initial Slip Resistance")));
+  requireDeckList(initialSlipResistance1, numSlipSystems1, "Initial Slip Resistance", 1);
   initialHardeningModulus1 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Initial Hardening Modulus")));
+  requireDeckList(initialHardeningModulus1, numSlipSystems1, "Initial Hardening Modulus", 1);
   powerLawExponent1 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Power Law Exponent")));
+  requireDeckList(powerLawExponent1, numSlipSystems1, "Power Law Exponent", 1);
   saturationStress1 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Saturation Stress")));
+  requireDeckList(saturationStress1, numSlipSystems1, "Saturation Stress", 1);
   slipDirectionsFile1 = parameter_handler.get("Slip Directions File");
   slipNormalsFile1 = parameter_handler.get("Slip Normals File");
   enableKinematicHardening1 = parameter_handler.get_bool("Enable Kinematic Hardening");
 
   if(enableKinematicHardening1){
     C_1_slip1 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("C_1 Slip Kinematic Hardening")));
+    requireDeckList(C_1_slip1, numSlipSystems1, "C_1 Slip Kinematic Hardening", 1);
     C_2_slip1 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("C_2 Slip Kinematic Hardening")));
+    requireDeckList(C_2_slip1, numSlipSystems1, "C_2 Slip Kinematic Hardening", 1);
   }
 
 
@@ -284,15 +381,22 @@ pcout (std::cout, dealii::Utilities::MPI::this_mpi_process(MPI_COMM_WORLD)==0)
   enableOneTwinSys_Reorien = parameter_handler.get_bool("One twin system Reorientation enabled");
   if(enableTwinning1){
     numTwinSystems1=parameter_handler.get_integer("Number of Twin Systems");
+    requireTwinCount(numTwinSystems1, "Number of Twin Systems");
     initialSlipResistanceTwin1 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Initial Slip Resistance Twin")));
+    requireDeckList(initialSlipResistanceTwin1, numTwinSystems1, "Initial Slip Resistance Twin", 1);
     initialHardeningModulusTwin1 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Initial Hardening Modulus Twin")));
+    requireDeckList(initialHardeningModulusTwin1, numTwinSystems1, "Initial Hardening Modulus Twin", 1);
     powerLawExponentTwin1 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Power Law Exponent Twin")));
+    requireDeckList(powerLawExponentTwin1, numTwinSystems1, "Power Law Exponent Twin", 1);
     saturationStressTwin1 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Saturation Stress Twin")));
+    requireDeckList(saturationStressTwin1, numTwinSystems1, "Saturation Stress Twin", 1);
     twinDirectionsFile1 = parameter_handler.get("Twin Directions File");
     twinNormalsFile1 = parameter_handler.get("Twin Normals File");
     if(enableKinematicHardening1){
       C_1_twin1 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("C_1 Twin Kinematic Hardening")));
+      requireDeckList(C_1_twin1, numTwinSystems1, "C_1 Twin Kinematic Hardening", 1);
       C_2_twin1 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("C_2 Twin Kinematic Hardening")));
+      requireDeckList(C_2_twin1, numTwinSystems1, "C_2 Twin Kinematic Hardening", 1);
     }
 
 
@@ -318,8 +422,18 @@ pcout (std::cout, dealii::Utilities::MPI::this_mpi_process(MPI_COMM_WORLD)==0)
 
 
   modelStressTolerance=parameter_handler.get_double("Stress Tolerance");
+
+  useLineSearch=parameter_handler.get_bool("Use Line Search");
+  linearPreconditioner=parameter_handler.get("Linear Preconditioner");
+  adaptiveLinearTolerance=parameter_handler.get_bool("Adaptive Linear Tolerance");
+  krylovMethod=parameter_handler.get("Krylov Method");
+  preconditionerRebuildInterval=parameter_handler.get_integer("Preconditioner Rebuild Interval");
+  amgStrongThreshold=parameter_handler.get_double("AMG Strong Threshold");
+  lineSearchArmijoConstant=parameter_handler.get_double("Line Search Armijo Constant");
+  maxLineSearchBacktracks=parameter_handler.get_integer("Max Line Search Backtracks");
   modelMaxSlipSearchIterations=parameter_handler.get_integer("Max Slip Search Iterations");
   modelMaxSolverIterations=parameter_handler.get_integer("Max Solver Iterations");
+  // Max Plastic Slip L2 Norm is read by no model here, MaterialModels/ included.
   modelMaxPlasticSlipL2Norm=parameter_handler.get_double("Max Plastic Slip L2 Norm");
 
   grainIDFile = parameter_handler.get("Grain ID file name");
@@ -343,7 +457,9 @@ pcout (std::cout, dealii::Utilities::MPI::this_mpi_process(MPI_COMM_WORLD)==0)
     numberofUserMatConstants2=parameter_handler.get_integer("Number of User Material Constants 2");
     numberofUserMatStateVar2=parameter_handler.get_integer("Number of User Material State Variables 2");
     UserMatConstants2=dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("User Material Constants 2")));
+    requireDeckList(UserMatConstants2, numberofUserMatConstants2, "user material constants", 2);
     UserMatStateVar2=dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("User Material State Variables Initial Values 2")));
+    requireDeckList(UserMatStateVar2, numberofUserMatStateVar2, "user material state variables", 2);
 
     //elasticStiffness.reinit(6,6);
     elasticStiffness2.push_back(dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Elastic Stiffness 2 row 1"))));
@@ -358,31 +474,44 @@ pcout (std::cout, dealii::Utilities::MPI::this_mpi_process(MPI_COMM_WORLD)==0)
     latentHardeningRatioFileName2=parameter_handler.get("Latent Hardening Ratio filename 2");
 
     initialSlipResistance2 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Initial Slip Resistance 2")));
+    requireDeckList(initialSlipResistance2, numSlipSystems2, "Initial Slip Resistance 2", 2);
     initialHardeningModulus2 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Initial Hardening Modulus 2")));
+    requireDeckList(initialHardeningModulus2, numSlipSystems2, "Initial Hardening Modulus 2", 2);
     powerLawExponent2 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Power Law Exponent 2")));
+    requireDeckList(powerLawExponent2, numSlipSystems2, "Power Law Exponent 2", 2);
     saturationStress2 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Saturation Stress 2")));
+    requireDeckList(saturationStress2, numSlipSystems2, "Saturation Stress 2", 2);
     slipDirectionsFile2 = parameter_handler.get("Slip Directions File 2");
     slipNormalsFile2 = parameter_handler.get("Slip Normals File 2");
     enableKinematicHardening2 = parameter_handler.get_bool("Enable Kinematic Hardening 2");
 
     if(enableKinematicHardening2){
       C_1_slip2 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("C_1 Slip Kinematic Hardening 2")));
+      requireDeckList(C_1_slip2, numSlipSystems2, "C_1 Slip Kinematic Hardening 2", 2);
       C_2_slip2 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("C_2 Slip Kinematic Hardening 2")));
+      requireDeckList(C_2_slip2, numSlipSystems2, "C_2 Slip Kinematic Hardening 2", 2);
     }
 
 
     enableTwinning2 = parameter_handler.get_bool("Twinning enabled 2");
     if(enableTwinning2){
       numTwinSystems2=parameter_handler.get_integer("Number of Twin Systems 2");
+      requireTwinCount(numTwinSystems2, "Number of Twin Systems 2");
       initialSlipResistanceTwin2 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Initial Slip Resistance Twin 2")));
+      requireDeckList(initialSlipResistanceTwin2, numTwinSystems2, "Initial Slip Resistance Twin 2", 2);
       initialHardeningModulusTwin2 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Initial Hardening Modulus Twin 2")));
+      requireDeckList(initialHardeningModulusTwin2, numTwinSystems2, "Initial Hardening Modulus Twin 2", 2);
       powerLawExponentTwin2 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Power Law Exponent Twin 2")));
+      requireDeckList(powerLawExponentTwin2, numTwinSystems2, "Power Law Exponent Twin 2", 2);
       saturationStressTwin2 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Saturation Stress Twin 2")));
+      requireDeckList(saturationStressTwin2, numTwinSystems2, "Saturation Stress Twin 2", 2);
       twinDirectionsFile2 = parameter_handler.get("Twin Directions File 2");
       twinNormalsFile2 = parameter_handler.get("Twin Normals File 2");
       if(enableKinematicHardening2){
         C_1_twin2 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("C_1 Twin Kinematic Hardening 2")));
+        requireDeckList(C_1_twin2, numTwinSystems2, "C_1 Twin Kinematic Hardening 2", 2);
         C_2_twin2 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("C_2 Twin Kinematic Hardening 2")));
+        requireDeckList(C_2_twin2, numTwinSystems2, "C_2 Twin Kinematic Hardening 2", 2);
       }
 
 
@@ -409,7 +538,9 @@ pcout (std::cout, dealii::Utilities::MPI::this_mpi_process(MPI_COMM_WORLD)==0)
       numberofUserMatConstants3=parameter_handler.get_integer("Number of User Material Constants 3");
       numberofUserMatStateVar3=parameter_handler.get_integer("Number of User Material State Variables 3");
       UserMatConstants3=dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("User Material Constants 3")));
+      requireDeckList(UserMatConstants3, numberofUserMatConstants3, "user material constants", 3);
       UserMatStateVar3=dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("User Material State Variables Initial Values 3")));
+      requireDeckList(UserMatStateVar3, numberofUserMatStateVar3, "user material state variables", 3);
       //elasticStiffness.reinit(6,6);
       elasticStiffness3.push_back(dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Elastic Stiffness 3 row 1"))));
       elasticStiffness3.push_back(dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Elastic Stiffness 3 row 2"))));
@@ -423,31 +554,44 @@ pcout (std::cout, dealii::Utilities::MPI::this_mpi_process(MPI_COMM_WORLD)==0)
       latentHardeningRatioFileName3=parameter_handler.get("Latent Hardening Ratio filename 3");
 
       initialSlipResistance3 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Initial Slip Resistance 3")));
+      requireDeckList(initialSlipResistance3, numSlipSystems3, "Initial Slip Resistance 3", 3);
       initialHardeningModulus3 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Initial Hardening Modulus 3")));
+      requireDeckList(initialHardeningModulus3, numSlipSystems3, "Initial Hardening Modulus 3", 3);
       powerLawExponent3 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Power Law Exponent 3")));
+      requireDeckList(powerLawExponent3, numSlipSystems3, "Power Law Exponent 3", 3);
       saturationStress3 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Saturation Stress 3")));
+      requireDeckList(saturationStress3, numSlipSystems3, "Saturation Stress 3", 3);
       slipDirectionsFile3 = parameter_handler.get("Slip Directions File 3");
       slipNormalsFile3 = parameter_handler.get("Slip Normals File 3");
       enableKinematicHardening3 = parameter_handler.get_bool("Enable Kinematic Hardening 3");
 
       if(enableKinematicHardening3){
         C_1_slip3 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("C_1 Slip Kinematic Hardening 3")));
+        requireDeckList(C_1_slip3, numSlipSystems3, "C_1 Slip Kinematic Hardening 3", 3);
         C_2_slip3 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("C_2 Slip Kinematic Hardening 3")));
+        requireDeckList(C_2_slip3, numSlipSystems3, "C_2 Slip Kinematic Hardening 3", 3);
       }
 
 
       enableTwinning3 = parameter_handler.get_bool("Twinning enabled 3");
       if(enableTwinning3){
         numTwinSystems3=parameter_handler.get_integer("Number of Twin Systems 3");
+        requireTwinCount(numTwinSystems3, "Number of Twin Systems 3");
         initialSlipResistanceTwin3 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Initial Slip Resistance Twin 3")));
+        requireDeckList(initialSlipResistanceTwin3, numTwinSystems3, "Initial Slip Resistance Twin 3", 3);
         initialHardeningModulusTwin3 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Initial Hardening Modulus Twin 3")));
+        requireDeckList(initialHardeningModulusTwin3, numTwinSystems3, "Initial Hardening Modulus Twin 3", 3);
         powerLawExponentTwin3 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Power Law Exponent Twin 3")));
+        requireDeckList(powerLawExponentTwin3, numTwinSystems3, "Power Law Exponent Twin 3", 3);
         saturationStressTwin3 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Saturation Stress Twin 3")));
+        requireDeckList(saturationStressTwin3, numTwinSystems3, "Saturation Stress Twin 3", 3);
         twinDirectionsFile3 = parameter_handler.get("Twin Directions File 3");
         twinNormalsFile3 = parameter_handler.get("Twin Normals File 3");
         if(enableKinematicHardening3){
           C_1_twin3 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("C_1 Twin Kinematic Hardening 3")));
+          requireDeckList(C_1_twin3, numTwinSystems3, "C_1 Twin Kinematic Hardening 3", 3);
           C_2_twin3 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("C_2 Twin Kinematic Hardening 3")));
+          requireDeckList(C_2_twin3, numTwinSystems3, "C_2 Twin Kinematic Hardening 3", 3);
         }
 
 
@@ -474,7 +618,9 @@ pcout (std::cout, dealii::Utilities::MPI::this_mpi_process(MPI_COMM_WORLD)==0)
         numberofUserMatConstants4=parameter_handler.get_integer("Number of User Material Constants 4");
         numberofUserMatStateVar4=parameter_handler.get_integer("Number of User Material State Variables 4");
         UserMatConstants4=dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("User Material Constants 4")));
+        requireDeckList(UserMatConstants4, numberofUserMatConstants4, "user material constants", 4);
         UserMatStateVar4=dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("User Material State Variables Initial Values 4")));
+        requireDeckList(UserMatStateVar4, numberofUserMatStateVar4, "user material state variables", 4);
 
         //elasticStiffness.reinit(6,6);
         elasticStiffness4.push_back(dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Elastic Stiffness 4 row 1"))));
@@ -489,31 +635,44 @@ pcout (std::cout, dealii::Utilities::MPI::this_mpi_process(MPI_COMM_WORLD)==0)
         latentHardeningRatioFileName4=parameter_handler.get("Latent Hardening Ratio filename 4");
 
         initialSlipResistance4 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Initial Slip Resistance 4")));
+        requireDeckList(initialSlipResistance4, numSlipSystems4, "Initial Slip Resistance 4", 4);
         initialHardeningModulus4 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Initial Hardening Modulus 4")));
+        requireDeckList(initialHardeningModulus4, numSlipSystems4, "Initial Hardening Modulus 4", 4);
         powerLawExponent4 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Power Law Exponent 4")));
+        requireDeckList(powerLawExponent4, numSlipSystems4, "Power Law Exponent 4", 4);
         saturationStress4 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Saturation Stress 4")));
+        requireDeckList(saturationStress4, numSlipSystems4, "Saturation Stress 4", 4);
         slipDirectionsFile4 = parameter_handler.get("Slip Directions File 4");
         slipNormalsFile4 = parameter_handler.get("Slip Normals File 4");
         enableKinematicHardening4 = parameter_handler.get_bool("Enable Kinematic Hardening 4");
 
         if(enableKinematicHardening4){
           C_1_slip4 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("C_1 Slip Kinematic Hardening 4")));
+          requireDeckList(C_1_slip4, numSlipSystems4, "C_1 Slip Kinematic Hardening 4", 4);
           C_2_slip4 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("C_2 Slip Kinematic Hardening 4")));
+          requireDeckList(C_2_slip4, numSlipSystems4, "C_2 Slip Kinematic Hardening 4", 4);
         }
 
 
         enableTwinning4 = parameter_handler.get_bool("Twinning enabled 4");
         if(enableTwinning4){
           numTwinSystems4=parameter_handler.get_integer("Number of Twin Systems 4");
+          requireTwinCount(numTwinSystems4, "Number of Twin Systems 4");
           initialSlipResistanceTwin4 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Initial Slip Resistance Twin 4")));
+          requireDeckList(initialSlipResistanceTwin4, numTwinSystems4, "Initial Slip Resistance Twin 4", 4);
           initialHardeningModulusTwin4 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Initial Hardening Modulus Twin 4")));
+          requireDeckList(initialHardeningModulusTwin4, numTwinSystems4, "Initial Hardening Modulus Twin 4", 4);
           powerLawExponentTwin4 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Power Law Exponent Twin 4")));
+          requireDeckList(powerLawExponentTwin4, numTwinSystems4, "Power Law Exponent Twin 4", 4);
           saturationStressTwin4 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Saturation Stress Twin 4")));
+          requireDeckList(saturationStressTwin4, numTwinSystems4, "Saturation Stress Twin 4", 4);
           twinDirectionsFile4 = parameter_handler.get("Twin Directions File 4");
           twinNormalsFile4 = parameter_handler.get("Twin Normals File 4");
           if(enableKinematicHardening4){
             C_1_twin4 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("C_1 Twin Kinematic Hardening 4")));
+            requireDeckList(C_1_twin4, numTwinSystems4, "C_1 Twin Kinematic Hardening 4", 4);
             C_2_twin4 = dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("C_2 Twin Kinematic Hardening 4")));
+            requireDeckList(C_2_twin4, numTwinSystems4, "C_2 Twin Kinematic Hardening 4", 4);
           }
 
 
@@ -632,7 +791,8 @@ void userInputParameters::declare_parameters(dealii::ParameterHandler & paramete
   parameter_handler.declare_entry("Tabular Periodic Time Table Coefficient","",dealii::Patterns::List(dealii::Patterns::Integer()),"Table for Coefficient of Tabular Periodic BCs ");
     //INDENTATION 2
   parameter_handler.declare_entry("Use Indentation BCs","false",dealii::Patterns::Bool(),"Flag to indicate whether to use indentation BCs");
-  parameter_handler.declare_entry("Indentation Active Set Freeze Iterations", "0",dealii::Patterns::Integer(),"How many non linear iterations should active set be frozen for if it is changed");
+  parameter_handler.declare_entry("Indentation Active Set Freeze Iterations", "0",dealii::Patterns::Integer(0),"Number of nonlinear iterations to hold the active set fixed after it changes. Not applied once \"Indentation Active Set Extra Iteration Limit\" is exceeded.");
+  parameter_handler.declare_entry("Indentation Active Set Extra Iteration Limit", "12",dealii::Patterns::Integer(0),"Bound on the extra nonlinear iterations granted in one increment for active-set changes. Each change is granted \"Indentation Active Set Freeze Iterations\" + 1 more while those already granted do not exceed this bound, so the total can exceed it by up to Freeze Iterations + 1, and 0 still grants them for the first change. Once it is exceeded, no further extra iterations are granted and the set is no longer frozen.");
   parameter_handler.declare_entry("Active Set Lambda Tolerance", "0.0",dealii::Patterns::Double(),"How much to bias against errors in lambda/mass (positive biases into active set)");
   parameter_handler.declare_entry("Indentation Active Set Freeze on Iteration 1","false",dealii::Patterns::Bool(),"Flag to indicate whether to freeze active set for first iteration");
   parameter_handler.declare_entry("Active Set Criterion Coefficient","100",dealii::Patterns::List(dealii::Patterns::Double()),"How much to multiply stiffness by to determine the active set criterion");
@@ -743,20 +903,22 @@ void userInputParameters::declare_parameters(dealii::ParameterHandler & paramete
   parameter_handler.declare_entry("Output Buffer Layer Removal Upper Bound","1",dealii::Patterns::Double(),"Output Buffer Layer Removal Upper Bound");
 
   parameter_handler.declare_entry("Maximum linear solver iterations","-1",dealii::Patterns::Integer(), "Maximum iterations for linear solver");
-  parameter_handler.declare_entry("Maximum non linear iterations","-1",dealii::Patterns::Integer(),"Maximum no. of non-linear iterations");
+  parameter_handler.declare_entry("Maximum non linear iterations","50",dealii::Patterns::Integer(),"Maximum number of global Newton iterations per increment. With a nonlinear tolerance set, an increment that has not met it after this many Newton updates, the residual after the last update included, is handled as \"Enable adaptive Time stepping\" and \"Abort on unconverged increment\" direct, so set it well above what the deck needs. Without a tolerance, every increment runs exactly this many iterations and counts as converged. -1 means unlimited.");
   parameter_handler.declare_entry("Relative linear solver tolerance","-1",dealii::Patterns::Double(),"Relative linear solver tolerance");
-  parameter_handler.declare_entry("Absolute nonLinear solver tolerance","-1",dealii::Patterns::Double(),"Non-linear solver tolerance");
-  parameter_handler.declare_entry("Relative nonLinear solver tolerance","-1",dealii::Patterns::Double(),"Relative non-linear solver tolerance");
-  parameter_handler.declare_entry("Stop on convergence failure","false",dealii::Patterns::Bool(),"Flag to stop problem if convergence fails");
-  parameter_handler.declare_entry("Enable adaptive Time stepping","false",dealii::Patterns::Bool(),"Flag to enable adaptive time steps");
-  parameter_handler.declare_entry("Adaptive load step factor","-1",dealii::Patterns::Double(),"Load step factor");
-  parameter_handler.declare_entry("Adaptive load increase Factor","-1",dealii::Patterns::Double(),"adaptive Load Increase Factor");
-  parameter_handler.declare_entry("Succesive increment for increasing time step","-1",dealii::Patterns::Double(),"Succesive Inc For Increasing Time Step");
+  parameter_handler.declare_entry("Absolute nonLinear solver tolerance","-1",dealii::Patterns::Double(),"Non-linear solver tolerance. 0 or less (the default, -1) turns the test off: every increment runs Maximum non linear iterations and counts as converged.");
+  parameter_handler.declare_entry("Relative nonLinear solver tolerance","-1",dealii::Patterns::Double(),"Relative non-linear solver tolerance. 0 or less (the default, -1) turns the test off: every increment runs Maximum non linear iterations and counts as converged.");
+  // Separate from Abort on unconverged increment: this reaches continuumPlasticity's local update.
+  parameter_handler.declare_entry("Stop on convergence failure","false",dealii::Patterns::Bool(),"continuumPlasticity only: abort when the local plastic update does not converge. Independent of \"Abort on unconverged increment\", which applies to the global Newton loop.");
+  parameter_handler.declare_entry("Abort on unconverged increment","false",dealii::Patterns::Bool(),"With a nonlinear tolerance set, what to do when an increment does not converge within \"Maximum non linear iterations\": true aborts the run, naming the increment; false reports it and continues from the unconverged state. Not used when \"Enable adaptive Time stepping\" is on.");
+  parameter_handler.declare_entry("Enable adaptive Time stepping","false",dealii::Patterns::Bool(),"Retake an increment that does not reach its nonlinear tolerance with a smaller load step. Applies to simple and nodal displacement BCs only. Refused with indentation, periodic, tabular, tabular Neumann, torsion, DIC or cyclic BCs and with \"Use velocity gradient BC\", which do not scale with the load step; reduce \"Time increments\" there instead.");
+  parameter_handler.declare_entry("Adaptive load step factor","0.5",dealii::Patterns::Double(),"Factor applied to the load step to retake an unconverged increment when \"Enable adaptive Time stepping\" is on. Must lie strictly between 0 and 1. The run aborts once the step would fall below a thousandth of the deck's step.");
+  parameter_handler.declare_entry("Adaptive load increase Factor","1.25",dealii::Patterns::Double(),"Factor applied to the load step when \"Enable adaptive Time stepping\" is on, once \"Succesive increment for increasing time step\" consecutive increments have converged: the step grows after that increment and after every converged one that follows, until an increment fails and the count restarts. Must be at least 1.");
+  parameter_handler.declare_entry("Succesive increment for increasing time step","10",dealii::Patterns::Double(),"Consecutive converged increments before the load step starts to grow by \"Adaptive load increase Factor\". From then on it grows after every converged increment, until an increment fails and the count restarts. Must be at least 1.");
 
 
   parameter_handler.declare_entry("Additional Voxel info","0",dealii::Patterns::Integer(),"Number of Additional Voxel info Besides three orientation components and Phase if multiphase is enabled");
   parameter_handler.declare_entry("Enable Multiphase","false",dealii::Patterns::Bool(),"Flag to indicate if Multiphase is enabled");
-  parameter_handler.declare_entry("Number of Phases","1",dealii::Patterns::Integer(),"Number of phases in the sample");
+  parameter_handler.declare_entry("Number of Phases","1",dealii::Patterns::Integer(1,4),"Number of phases in the sample, 1 to 4");
 
   parameter_handler.declare_entry("Enable User Material Model","false",dealii::Patterns::Bool(),"Flag to indicate if User Material Model is enabled");
 
@@ -810,8 +972,19 @@ void userInputParameters::declare_parameters(dealii::ParameterHandler & paramete
   parameter_handler.declare_entry("Critical Value for Twin Visualization","1",dealii::Patterns::Double(),"The integration point with Twin volumes larger than this Critical Value is considered twined during visualization");
 
   parameter_handler.declare_entry("Stress Tolerance","-1",dealii::Patterns::Double(),"Stress tolerance for the yield surface (MPa)");
-  parameter_handler.declare_entry("Max Slip Search Iterations","-1",dealii::Patterns::Integer(),"Maximum no. of active slip search iterations");
-  parameter_handler.declare_entry("Max Solver Iterations","-1",dealii::Patterns::Integer(),"Maximum no. of iterations to achieve non-linear convergence");
+
+
+  parameter_handler.declare_entry("Linear Preconditioner","jacobi",dealii::Patterns::Selection("jacobi|block-jacobi|amg"),"Preconditioner for the global linear solve: \"jacobi\" (point Jacobi), \"block-jacobi\" (per-rank incomplete factorization) or \"amg\" (Hypre BoomerAMG). \"amg\" is refused with \"Krylov Method = bicg\", which diverged to NaN with it in testing; use bicgstab or gmres. Does not apply to the post-processing projection.");
+  parameter_handler.declare_entry("Preconditioner Rebuild Interval","1",dealii::Patterns::Integer(0),"Linear solves between preconditioner rebuilds. 1 rebuilds every solve and 0 builds once. A longer interval saves setup time, mostly for \"amg\", but the reused preconditioner fits the current matrix less well.");
+  parameter_handler.declare_entry("Adaptive Linear Tolerance","false",dealii::Patterns::Bool(),"Set the linear-solve tolerance from the Newton progress (Eisenstat-Walker): early iterations are solved loosely, tightening to \"Relative linear solver tolerance\" as Newton converges. Changes the Newton path; the result still meets the same nonlinear tolerance.");
+  parameter_handler.declare_entry("Krylov Method","bicg",dealii::Patterns::Selection("bicg|bicgstab|gmres|cg"),"Krylov method for the global linear solve. \"bicg\" is refused with \"Linear Preconditioner = amg\", with which it diverged to NaN in testing; use \"bicgstab\" or \"gmres\" there. \"cg\" needs a symmetric positive definite matrix, which the crystal plasticity tangent is not in general.");
+  parameter_handler.declare_entry("AMG Strong Threshold","0.5",dealii::Patterns::Double(0.0,1.0),"BoomerAMG strong-connection threshold, used only with \"Linear Preconditioner = amg\". 0.5 is the usual value in 3D.");
+  parameter_handler.declare_entry("Use Line Search","false",dealii::Patterns::Bool(),"Backtrack the global Newton step, halving it from 1, until ||R(u + a*du)|| <= (1 - c*a)||R(u)||. A full step that passes costs nothing extra; each halving costs one assembly. With indentation BCs, an iteration whose active set changed is not tested.");
+  parameter_handler.declare_entry("Line Search Armijo Constant","1.0e-4",dealii::Patterns::Double(0.0,1.0),"The constant c in the line-search test. 1e-4 accepts any step that reduces the residual by more than 0.01%.");
+  parameter_handler.declare_entry("Max Line Search Backtracks","5",dealii::Patterns::Integer(0),"Halvings tried before giving up and accepting the most damped step, with a warning. 5 takes alpha down to 1/32.");
+
+  parameter_handler.declare_entry("Max Slip Search Iterations","-1",dealii::Patterns::Integer(),"Maximum no. of active slip search iterations in the crystal plasticity model, and in the alternative models under MaterialModels/ (used by copying one over calculatePlasticity.cc). -1 (the default) means no cap.");
+  parameter_handler.declare_entry("Max Solver Iterations","-1",dealii::Patterns::Integer(),"Maximum no. of iterations of the crystal plasticity model's local solve at each quadrature point, as in Max Slip Search Iterations. -1 (the default) means no cap.");
   parameter_handler.declare_entry("Max Plastic Slip L2 Norm","-1",dealii::Patterns::Double(),"L2-Norm of plastic slip strain-used for load-step adaptivity");
 
   parameter_handler.declare_entry("Grain ID file name","",dealii::Patterns::Anything(),"Grain ID file name");

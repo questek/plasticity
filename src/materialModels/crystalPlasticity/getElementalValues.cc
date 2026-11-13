@@ -123,12 +123,17 @@ void crystalPlasticity<dim>::getElementalValues(FEValues<dim>& fe_values,
 
 
 
+			std::vector<unsigned int> dof_component(dofs_per_cell);
+			for (unsigned int d=0; d<dofs_per_cell; ++d){
+				dof_component[d] = fe_values.get_fe().system_to_component_index(d).first;
+			}
+
 			//loop over quadrature points
 			for (unsigned int q=0; q<num_quad_points; ++q){
 				//Get deformation gradient
 				F=0.0;
 				for (unsigned int d=0; d<dofs_per_cell; ++d){
-					unsigned int i = fe_values.get_fe().system_to_component_index(d).first;
+					const unsigned int i = dof_component[d];
 					for (unsigned int j=0; j<dim; ++j){
 						F[i][j]+=Ulocal(d)*fe_values.shape_grad(d, q)[j]; // u_{i,j}= U(d)*N(d)_{,j}, where d is the DOF correonding to the i'th dimension
 					}
@@ -140,22 +145,27 @@ void crystalPlasticity<dim>::getElementalValues(FEValues<dim>& fe_values,
 				//Update strain, stress, and tangent for current time step/quadrature point
 				calculatePlasticity(cellID, q, 1);
 
+				const double JxW_q = fe_values.JxW(q);
+
 				//Fill local residual
 				for (unsigned int d=0; d<dofs_per_cell; ++d) {
-					unsigned int i = fe_values.get_fe().system_to_component_index(d).first;
+					const unsigned int i = dof_component[d];
+					const Tensor<1,dim> &grad_d = fe_values.shape_grad(d, q);
 					for (unsigned int j = 0; j < dim; j++){
-						Rlocal(d) -=  fe_values.shape_grad(d, q)[j]*P[i][j]*fe_values.JxW(q);
+						Rlocal(d) -=  grad_d[j]*P[i][j]*JxW_q;
 					}
 				}
 
 				//evaluate elemental stiffness matrix, K_{ij} = N_{i,k}*C_{mknl}*F_{im}*F{jn}*N_{j,l} + N_{i,k}*F_{kl}*N_{j,l}*del{ij} dV
 				for (unsigned int d1=0; d1<dofs_per_cell; ++d1) {
-					unsigned int i = fe_values.get_fe().system_to_component_index(d1).first;
+					const unsigned int i = dof_component[d1];
+					const Tensor<1,dim> &grad_d1 = fe_values.shape_grad(d1, q);
 					for (unsigned int d2=0; d2<dofs_per_cell; ++d2) {
-						unsigned int j = fe_values.get_fe().system_to_component_index(d2).first;
+						const unsigned int j = dof_component[d2];
+						const Tensor<1,dim> &grad_d2 = fe_values.shape_grad(d2, q);
 						for (unsigned int k = 0; k < dim; k++){
 							for (unsigned int l= 0; l< dim; l++){
-								K_local(d1,d2) +=  fe_values.shape_grad(d1, q)[k]*dP_dF[i][k][j][l]*fe_values.shape_grad(d2, q)[l]*fe_values.JxW(q);
+								K_local(d1,d2) +=  grad_d1[k]*dP_dF[i][k][j][l]*grad_d2[l]*JxW_q;
 							}
 						}
 					}

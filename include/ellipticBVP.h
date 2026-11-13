@@ -46,9 +46,11 @@ protected:
   IndexSet   dof_FZN,dof_FZP;
   IndexSet   dof_Boundary_Layer2,vertices_DOFs,global_dof_Boundary_Layer2,Edges_DOFs_1,Edges_DOFs_2,Edges_DOFs_3;
 //INDENTATION
-  IndexSet      active_set, debug_set, frozen_set;
-  unsigned int active_set_size, old_active_set_size, freeze_out_iterations;
-  bool  active_set_size_changed;
+  IndexSet      active_set, frozen_set;
+  // Previous iteration's active set, for the indentation exit test.
+  IndexSet      old_active_set;
+  unsigned int active_set_size = 0, old_active_set_size = 0, freeze_out_iterations = 0;
+  bool  active_set_changed = false;   // the active set's members changed
 
 
 
@@ -63,9 +65,11 @@ protected:
   std::vector<unsigned int> global_vector_dof_Boundary_Layer2,dofNodalDisplacement;
   std::vector<double> deluNodalDisplacement,initPosIndenter,finalPosIndenter, prevPosIndenter, currentPosIndenter;
   std::vector<Point<dim>> KeyPosIndenter;
-  double indenterSize, indenterTolerance, indenterLoad;// depthRefinementMultiple;
-  unsigned int indenterShape, indenterFace, loadFace, indentDof, indentationKeyFrames;//, refinementFactor;
-  bool roughIndenter;
+  double indenterSize = -1.0, indenterTolerance = -1.0, indenterLoad = 0.0;// depthRefinementMultiple;
+  unsigned int indenterShape = numbers::invalid_unsigned_int, indenterFace = numbers::invalid_unsigned_int,
+               loadFace = numbers::invalid_unsigned_int, indentDof = numbers::invalid_unsigned_int;//, refinementFactor;
+  bool roughIndenter = false;
+  bool warnedIndentExtrapolation = false;
   std::vector<std::vector<unsigned int> >  vertices_Constraints_Matrix,edges_Constraints_Matrix,faces_Constraints_Matrix, global_Edges_DOFs_Vector_Array;
   std::vector<std::vector<double>>  vertices_Constraints_Coef,edges_Constraints_Coef,faces_Constraints_Coef, global_Edges_DOFs_Coord_Vector_Array,nodalDisplacement;
   std::vector<std::vector<int>> periodicBCsInput; // 	Periodic BCs Input
@@ -93,6 +97,11 @@ protected:
   //methods
   virtual void mesh();
   void init();
+  // Reduces the per-rank result first, so every rank throws or none does.
+  void requireInputFileOpen(bool opened,
+                            const std::string &path,
+                            const std::string &what,
+                            const std::string &consequence) const;
   void assemble();
   #if ((DEAL_II_VERSION_MAJOR < 9)||((DEAL_II_VERSION_MINOR < 1)&&(DEAL_II_VERSION_MAJOR==9)))
   ConstraintMatrix   constraints, constraints_PBCs_Inc0, constraints_PBCs_IncNot0, constraints_PBCs_Inc0Neg;
@@ -196,6 +205,19 @@ protected:
   unsigned int totalIncrements,periodicTotalIncrements;
   bool resetIncrement;
   double loadFactorSetByModel;
+
+  // Eisenstat-Walker forcing term for the next linear solve; negative means the deck's constant.
+  double linearForcingTerm;
+  // Residual norm of the previous Newton iteration, for the forcing-term ratio.
+  double previousResidualNorm;
+  bool jacobianSparsityBuilt;
+  // The allocated pattern holds hanging-node constraints only.
+  bool sparsityBuiltFromHangingNodesOnly;
+
+  // Kept across linear solves, per Preconditioner Rebuild Interval.
+  std::unique_ptr<PETScWrappers::PreconditionBase> preconditionerCache;
+  std::string preconditionerCacheKind;
+  unsigned int solvesSincePreconditionerBuild;
   double totalLoadFactor;
   //INDENTATION
   double currentIndentDisp;

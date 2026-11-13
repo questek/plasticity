@@ -83,6 +83,9 @@ void ellipticBVP<dim>::initProjection(){
         //pcout << "initializing Indentation arrays\n";
         active_set.clear();
         active_set.set_size(dofHandler.n_dofs());
+        // Sized like active_set so they compare by membership.
+        old_active_set.clear();
+        old_active_set.set_size(dofHandler.n_dofs());
         indentation_constraints.clear();
         indentation_constraints.reinit(locally_relevant_dofs);
         newton_rhs_uncondensed.reinit(locally_owned_dofs, mpi_communicator);

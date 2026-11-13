@@ -1275,6 +1275,11 @@ void ellipticBVP<dim>::setPeriodicityConstraintsIncNot0(){
 
 template <int dim>
 void ellipticBVP<dim>::setPeriodicityConstraints(){
+  // A pattern built from hanging-node lines alone fits none of the graphs below.
+  if (sparsityBuiltFromHangingNodesOnly) {
+    jacobianSparsityBuilt = false;
+    sparsityBuiltFromHangingNodesOnly = false;
+  }
   constraints.clear();
   constraints.reinit (locally_relevant_dofs_Mod);
   DoFTools::make_hanging_node_constraints (dofHandler, constraints);
@@ -1299,6 +1304,11 @@ void ellipticBVP<dim>::setPeriodicityConstraints(){
       ////////Neutral= No Loading or Unloading
       else if (userInputs.tabularPeriodicCoef[0][timeCounter-1]==0){
         constraints.copy_from(constraints_PBCs_IncNot0);
+      }
+      else {
+        // Unhandled coefficient: only the hanging-node lines remain, so rebuild the pattern.
+        jacobianSparsityBuilt = false;
+        sparsityBuiltFromHangingNodesOnly = true;
       }
     }
     else {

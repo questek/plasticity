@@ -3,7 +3,6 @@
 
 #ifndef CRYSTALPLASTICITY_TEMPLATE_INSTANTIATION
 #define CRYSTALPLASTICITY_TEMPLATE_INSTANTIATION
-template class crystalPlasticity<2>;
 template class crystalPlasticity<3>;
 #endif
 

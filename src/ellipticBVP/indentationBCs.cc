@@ -26,6 +26,10 @@ void ellipticBVP<dim>::meshRefineIndentation() {
     //
     // In order to demonstrate how to write a loop over all cells, we will
     // refine the grid in five steps towards the inner circle of the domain:
+    AssertThrow(userInputs.refinementCenter.size() >= dim,
+                ExcMessage("Use Indentation BCs is true, but \"Refinement Zone Center\" lists " +
+                           std::to_string(userInputs.refinementCenter.size()) +
+                           " value(s); it needs " + std::to_string(dim) + ", one per dimension."));
     Point<dim> centerPlasticZone;
     for (unsigned int i = 0; i <dim; ++i)
     {
@@ -75,18 +79,43 @@ void ellipticBVP<dim>::meshRefineIndentation() {
 template <int dim>
 void ellipticBVP<dim>::updateIndentPos() {
     double pos;
-    unsigned int nextFrame, prevFrame;
-    for (unsigned int j = 0; j < userInputs.indentationKeyFrames; ++j){
-        if (userInputs.indentationKeyFrameTimeIncs[j] > (int)currentIncrement){
-            nextFrame = j;
-            prevFrame = j-1;
-            break;
-        }
+    const unsigned int nFrames = userInputs.indentationKeyFrames;
 
+    // Bracket the increment between two key frames; the parser guarantees at least two.
+    unsigned int prevFrame = 0, nextFrame = 1;
+    bool beforeFirst = (userInputs.indentationKeyFrameTimeIncs[0] > (int)currentIncrement);
+    bool beyondLast  = !beforeFirst;
+    if (!beforeFirst) {
+        for (unsigned int j = 1; j < nFrames; ++j){          // j >= 1: no underflow
+            if (userInputs.indentationKeyFrameTimeIncs[j] > (int)currentIncrement){
+                nextFrame = j;
+                prevFrame = j-1;
+                beyondLast = false;
+                break;
+            }
+        }
     }
+
+    if (beyondLast) {
+        // Past the last key frame: extrapolate along the final segment.
+        prevFrame = nFrames - 2;
+        nextFrame = nFrames - 1;
+        if (!warnedIndentExtrapolation) {
+            warnedIndentExtrapolation = true;
+            pcout << "WARNING: increment " << currentIncrement
+                  << " is past the final indentation key frame ("
+                  << userInputs.indentationKeyFrameTimeIncs[nFrames-1]
+                  << "). Extrapolating along the last segment. Add a key frame if"
+                  << " you meant the indenter to stop.\n";
+        }
+    }
+
     pos = (currentIncrement + 1 - userInputs.indentationKeyFrameTimeIncs[prevFrame]);
     pos = pos/(userInputs.indentationKeyFrameTimeIncs[nextFrame] -
             userInputs.indentationKeyFrameTimeIncs[prevFrame]) ;
+    // The path has not started yet: hold at the first key frame.
+    if (beforeFirst)
+        pos = 0.;
     for (int i = 0; i < dim; ++i) {
         prevPosIndenter[i] = currentPosIndenter[i];
         currentPosIndenter[i] = KeyPosIndenter[prevFrame](i)
@@ -358,10 +387,12 @@ double ellipticBVP<dim>::Obstacle(const Point<dim> & p, const unsigned int & com
                     return 0;
             }
             case 1: {
-                if ((p(f1) - ind[f1]) + (p(f2) - ind[f2])  < indenterSize){
-                    return (ind[indentDof] -(indenterSize - (p(f1) - ind[f1])  -
-                                       (p(f2) - ind[f2]) ) - p(indentDof));
-            }
+                // Octahedron: the transverse offsets enter as an L1 norm, as in flagActiveSetLambda2().
+                const double dx = std::fabs(p(f1) - ind[f1]);
+                const double dy = std::fabs(p(f2) - ind[f2]);
+                if (dx + dy < indenterSize){
+                    return (ind[indentDof] - (indenterSize - dx - dy) - p(indentDof));
+                }
                 else
                     return 0;
             }
@@ -605,6 +636,9 @@ void ellipticBVP<dim>::setActiveSet(){
                             }
                             else
                                 flag = false;
+                            // A hanging node follows its parent face; a contact constraint would override that.
+                            if (flag && hanging_constraints.is_constrained(globalDOF))
+                                flag = false;
                             if (flag) {
                                 if (userInputs.debugIndentation && own_dofs.is_element(globalDOF)) {
                                     std::cout << "dof# " << globalDOF << " value: " << value << " nodeU: " << nodeU
@@ -721,7 +755,8 @@ void ellipticBVP<dim>::setActiveSet2(){
     double solve_for_c;
     double stiffness;
     if (userInputs.continuum_Isotropic)
-        stiffness = (userInputs.lame_lambda + 4/3 * userInputs.lame_mu);
+        // Isotropic C11, matching elasticStiffness1[0][0] in the else branch.
+        stiffness = (userInputs.lame_lambda + 2.0 * userInputs.lame_mu);
     else
         stiffness = userInputs.elasticStiffness1[0][0];
     const double c = userInputs.activeSetCriterionCoefficient*stiffness;
@@ -780,8 +815,6 @@ void ellipticBVP<dim>::setActiveSet2(){
                                 setIndentation2(nodeU, dof, flag, value, criterion);
                                 if (userInputs.debugIndentation && own_dofs.is_element(globalDOF))
                                 {
-                                    std::vector<unsigned int> arr1={globalDOF};
-                                    if (std::includes(debug_set.begin(), debug_set.end(), arr1.begin(), arr1.end())) {
                                         std::cout << "globalDOF: " << globalDOF <<
                                                   " criterion: " << criterion
                                                   << " solution: " << solutionWithGhosts[index_z]
@@ -793,7 +826,6 @@ void ellipticBVP<dim>::setActiveSet2(){
                                                   << " lambda/mass: "
                                                   << lambda2(index_z) / diag_mass_matrix_vector_relevant(index_z) <<
                                                   " Node: " << node << "\n";
-                                    }
                                 }
 //                                if ((criterion > -10) && ((dof == indentDof) && (solutionWithGhosts[index_z] < 0))) //currently prints many nodes away from indenter, due to lack of categorical value for missed nodes in Obstacle()
 //                                    std::cout<<"dof# "<<globalDOF<<" value: "<<value<<" nodeU: "<<nodeU<<" soln:"<<
@@ -804,6 +836,9 @@ void ellipticBVP<dim>::setActiveSet2(){
                             else
                                 flag = false;
 
+                            // Same hanging-node guard as setActiveSet above.
+                            if (flag && hanging_constraints.is_constrained(globalDOF))
+                                flag = false;
                             if (flag) {
 
                                 //active_set.add_line(globalDOF);
@@ -871,7 +906,8 @@ void ellipticBVP<dim>::setFrozenSet(){
     double criterion;
     double stiffness;
     if (userInputs.continuum_Isotropic)
-        stiffness = (userInputs.lame_lambda + 4/3 * userInputs.lame_mu);
+        // Isotropic C11, matching elasticStiffness1[0][0] in the else branch.
+        stiffness = (userInputs.lame_lambda + 2.0 * userInputs.lame_mu);
     else
         stiffness = userInputs.elasticStiffness1[0][0];
     const double c = userInputs.activeSetCriterionCoefficient*stiffness;
@@ -928,6 +964,9 @@ void ellipticBVP<dim>::setFrozenSet(){
                                     }
                                 } else
                                     flag = false;
+                                // Same hanging-node guard as setActiveSet above.
+                                if (flag && hanging_constraints.is_constrained(globalDOF))
+                                    flag = false;
                                 if (flag) {
 
                                     //active_set.add_line(globalDOF);
@@ -955,7 +994,6 @@ template <int dim>
 void ellipticBVP<dim>::setIndentationConstraints(){
     if (currentIteration == 0) {
         setActiveSet();
-        debug_set = active_set;
         //frozen_set = active_set;
     } else {
         //pcout << "debug set indentation constraints 1, freeze = "<< freeze_out_iterations <<"\n";

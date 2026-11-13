@@ -1,4 +1,5 @@
 #include "../../../include/continuumPlasticity.h"
+#include <iostream>
 
 template <int dim>
 void continuumPlasticity<dim>::calculatePlasticity(unsigned int cellID,
@@ -209,10 +210,19 @@ void continuumPlasticity<dim>::calculatePlasticity(unsigned int cellID,
 	break;
       }
       if(iter>30){
-	this->pcout << "  During update of plastic variables: Maximum number of iterations reached without convergence. \n";
-	this->pcout <<  "  Consider using a smaller load or a higher number of increments. \n";
-	if (properties.stopOnConvergenceFailure) {exit (1);}
-	else {this->pcout << "   stopOnConvergenceFailure==false, so marching ahead\n";}
+	if (properties.stopOnConvergenceFailure) {
+	  // pcout writes on rank 0 only.
+	  std::cerr << "rank "
+	            << dealii::Utilities::MPI::this_mpi_process(MPI_COMM_WORLD)
+	            << ":   During update of plastic variables: Maximum number of iterations reached without convergence. \n";
+	  std::cerr <<  "  Consider using a smaller load or a higher number of increments. \n";
+	  MPI_Abort(this->mpi_communicator, 1);
+	}
+	else {
+	  this->pcout << "  During update of plastic variables: Maximum number of iterations reached without convergence. \n";
+	  this->pcout <<  "  Consider using a smaller load or a higher number of increments. \n";
+	  this->pcout << "   stopOnConvergenceFailure==false, so marching ahead\n";
+	}
 	break;
       }
       iter++;

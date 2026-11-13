@@ -1,7 +1,7 @@
 #include "../../../include/crystalPlasticity.h"
 
 template <int dim>
-void crystalPlasticity<dim>::odfpoint(FullMatrix <double> &OrientationMatrix,Vector<double> r) {
+void crystalPlasticity<dim>::odfpoint(FullMatrix <double> &OrientationMatrix,const Vector<double> &r) {
 
 
     //function OrientationMatrix = odfpoint(r)

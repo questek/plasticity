@@ -5,11 +5,68 @@
 template <int dim>
 void ellipticBVP<dim>::solve(){
   pcout << "begin solve...\n\n";
-  bool success;
+  if (userInputs.relNonLinearTolerance <= 0.0 && userInputs.absNonLinearTolerance <= 0.0){
+    pcout << "WARNING: no nonlinear solver tolerance configured (\"Relative nonLinear solver "
+             "tolerance\" / \"Absolute nonLinear solver tolerance\"). The Newton loop will run a "
+             "fixed "
+          << userInputs.maxNonLinearIterations
+          << " iterations per increment with no convergence test.\n\n";
+  }
+  bool success=true;
   //load increments
   unsigned int successiveIncs=0;
 
+  // Unconverged increment: with adaptive time stepping, cut the step and retake it, aborting
+  // once it cannot be cut; otherwise abort if the deck asks, else warn and go on.
+  const double minimumLoadFactor = loadFactorSetByModel * 1.0e-3;
+
+  // BiCG with BoomerAMG diverged to NaN in testing.
+  AssertThrow(!(userInputs.linearPreconditioner == "amg" && userInputs.krylovMethod == "bicg"),
+              ExcMessage("\"Linear Preconditioner = amg\" cannot be used with \"Krylov Method = "
+                         "bicg\" (the default); use bicgstab or gmres with amg."));
+
+  if (userInputs.enableAdaptiveTimeStepping){
+    AssertThrow(userInputs.adaptiveLoadIncreaseFactor >= 1.0,
+                ExcMessage("\"Adaptive load increase Factor\" must be >= 1 when adaptive time "
+                           "stepping is enabled."));
+    AssertThrow(userInputs.succesiveIncForIncreasingTimeStep >= 1.0,
+                ExcMessage("\"Succesive increment for increasing time step\" must be >= 1 when "
+                           "adaptive time stepping is enabled."));
+    // The indenter path follows the increment number, not the load factor, so a cut retake
+    // would fail the same way.
+    AssertThrow(!userInputs.enableIndentationBCs,
+                ExcMessage("\"Enable adaptive Time stepping\" is not supported with indentation BCs; "
+                           "reduce \"Time increments\" or add key frames instead."));
+    // Periodic BC displacements do not scale with the load factor either.
+    AssertThrow(!userInputs.enablePeriodicBCs,
+                ExcMessage("\"Enable adaptive Time stepping\" is not supported with periodic BCs; "
+                           "reduce \"Time increments\" instead."));
+    // These schedules follow the increment number, not the load factor, and a retake advances
+    // the velocity-gradient deformation a second time.
+    const std::pair<bool, const char *> incrementScheduledBCs[] = {
+        {userInputs.enableTabularBCs, "Use Tabular BCs"},
+        {userInputs.enableNeumannBCs, "Use Neumann BCs"},
+        {userInputs.enableTorsionBCs, "Use Torsion BCs"},
+        {userInputs.enableDICpipeline, "Use DIC pipeline"},
+        {userInputs.enableCyclicLoading, "Enable cyclic loading"},
+        {userInputs.useVelocityGrad, "Use velocity gradient BC"}};
+    for (const auto &bc : incrementScheduledBCs)
+      AssertThrow(!bc.first,
+                  ExcMessage("\"Enable adaptive Time stepping\" is not supported with \"" +
+                             std::string(bc.second) + "\"; it applies to simple and nodal "
+                             "displacement BCs. Reduce \"Time increments\" instead."));
+    AssertThrow(userInputs.adaptiveLoadStepFactor > 0.0 && userInputs.adaptiveLoadStepFactor < 1.0,
+                ExcMessage("\"Adaptive load step factor\" must lie strictly between 0 and 1 when "
+                           "adaptive time stepping is enabled."));
+  }
+
+  auto reportFailure = [&](const char *what){
+    pcout << "\n*** increment " << currentIncrement << ": " << what << " ***\n";
+  };
+
   if(userInputs.enableAdaptiveTimeStepping){
+    // solveNonLinearSystem copies its last iterate into oldSolution even when unconverged.
+    vectorType solutionAtAttemptStart(locally_owned_dofs, mpi_communicator);
     for (;totalLoadFactor<totalIncrements;){
       ++currentIncrement;
       loadFactorSetByModel=std::min(loadFactorSetByModel, totalIncrements-totalLoadFactor);
@@ -22,6 +79,7 @@ void ellipticBVP<dim>::solve(){
       updateBeforeIncrement();
 
       if (!userInputs.flagTaylorModel){
+        solutionAtAttemptStart = solution;
         //solve time increment
         success=solveNonLinearSystem();
       }
@@ -60,6 +118,23 @@ void ellipticBVP<dim>::solve(){
       }
       else{
         successiveIncs=0;
+        // Not restored: continuumPlasticity's enhanced-strain Alpha.
+        solution = solutionAtAttemptStart;
+        solutionWithGhosts = solutionAtAttemptStart;
+        const double cut = loadFactorSetByModel * userInputs.adaptiveLoadStepFactor;
+        if (!(userInputs.adaptiveLoadStepFactor > 0.0) ||
+            !(userInputs.adaptiveLoadStepFactor < 1.0) ||
+            cut <= minimumLoadFactor){
+          reportFailure("nonlinear solve did not converge and the load step cannot be cut further");
+          AssertThrow(false, ExcMessage("adaptive load step underflow after a convergence failure"));
+        }
+        char buffer[200];
+        snprintf(buffer, sizeof(buffer),
+                 "increment %u did not converge; cutting load factor %12.6e -> %12.6e and retaking\n",
+                 currentIncrement, loadFactorSetByModel, cut);
+        pcout << buffer;
+        loadFactorSetByModel = cut;
+        --currentIncrement;   // the retake is the same increment, not the next one
       }
     }
     char buffer[100];
@@ -69,20 +144,25 @@ void ellipticBVP<dim>::solve(){
   else
     for (;currentIncrement<totalIncrements; ++currentIncrement){
     pcout << "\nincrement: "  << currentIncrement << std::endl;
-    if (userInputs.enableIndentationBCs){
-        ellipticBVP<dim>::updateBeforeIncrement();
-        if (!userInputs.continuum_Isotropic)
-            updateBeforeIncrement();
-    }
-    else{
-        updateBeforeIncrement();
-    }
     //call updateBeforeIncrement, if any
+    updateBeforeIncrement();
 
 
     if (!userInputs.flagTaylorModel){
       //solve time increment
       success=solveNonLinearSystem();
+    }
+
+    if (!success && !userInputs.flagTaylorModel){
+      if (userInputs.abortOnUnconvergedIncrement){
+        reportFailure("nonlinear solve did not converge and \"Abort on unconverged increment\" is set");
+        AssertThrow(false, ExcMessage("nonlinear solve did not converge"));
+      }
+      reportFailure("nonlinear solve did not converge; continuing with the unconverged state "
+                    "(raise \"Maximum non linear iterations\", reduce \"Time increments\", or on "
+                    "a simple-BC deck enable adaptive time stepping to retake at a cut load step; "
+                    "set \"Abort on unconverged increment\" to make this fatal instead)");
+      success = true;
     }
 
     //call updateAfterIncrement, if any

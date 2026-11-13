@@ -100,6 +100,7 @@ public:
   bool enableIndentationBCs; // Specify whether to use Indentation BCs
   unsigned int indentationKeyFrames; // How many key frames in indentation
   unsigned int freezeActiveSetSteps;
+  unsigned int activeSetExtraIterationLimit;
   bool freezeActiveSetNewIteration;
   std::vector<int> indentationKeyFrameTimeIncs; // the increment number of each key frame
   std::string Indentation_BCfilename; // Indentation BCs Constraints file
@@ -155,7 +156,8 @@ public:
   double relLinearSolverTolerance; // Relative linear solver tolerance
   double absNonLinearTolerance; // Non-linear solver tolerance
   double relNonLinearTolerance; // Relative non-linear solver tolerance
-  bool stopOnConvergenceFailure; // Flag to stop problem if convergence fails
+  bool stopOnConvergenceFailure; // continuumPlasticity only: its local plastic update aborts on this
+  bool abortOnUnconvergedIncrement; // the GLOBAL Newton loop, read by solve()
 
   /*Adaptive time-stepping parameters*/
   bool enableAdaptiveTimeStepping; //Flag to enable adaptive time steps
@@ -210,8 +212,17 @@ public:
 
   // Crystal Plasticity Constitutive model tolerances (for advanced users)
   double modelStressTolerance; // Stress tolerance for the yield surface (MPa)
+  bool useLineSearch; // Armijo-backtrack the global Newton step
+  std::string linearPreconditioner; // jacobi | block-jacobi | amg
+  bool adaptiveLinearTolerance; // Eisenstat-Walker forcing instead of a constant
+  std::string krylovMethod; // bicg | bicgstab | gmres | cg
+  unsigned int preconditionerRebuildInterval; // linear solves between preconditioner rebuilds
+  double amgStrongThreshold; // BoomerAMG coarsening threshold; 0.5 is the 3D recommendation
+  double lineSearchArmijoConstant; // c in ||R(u+a*du)|| <= (1 - c*a)||R(u)||
+  unsigned int maxLineSearchBacktracks; // Halvings tried before accepting the damped step
   unsigned int modelMaxSlipSearchIterations; // Maximum no. of active slip search iterations
   unsigned int modelMaxSolverIterations; // Maximum no. of iterations to achieve non-linear convergence
+  // Max Plastic Slip L2 Norm is read by no model here, MaterialModels/ included.
   double modelMaxPlasticSlipL2Norm; // L2-Norm of plastic slip strain-used for load-step adaptivity
 
   //Read Input Microstructure
