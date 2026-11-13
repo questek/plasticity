@@ -170,6 +170,10 @@ public:
 
   bool enableUserMaterialModel; //Flag to indicate if User material Model is enabled
 
+  std::string externalConstitutiveLibrary; // Shared library with an external constitutive model (empty: built-in model)
+  std::string externalConstitutiveModel; // Model name passed to the external library
+  std::string externalConstitutiveOptions; // Options string passed to the external library unchanged
+
   bool enableUserMaterialModel1; //Flag to indicate if User material Model is enabled for Phase 1
   unsigned int numberofUserMatConstants1; // Number of User Material Constants
   unsigned int numberofUserMatStateVar1; // Number of User Material State Variables

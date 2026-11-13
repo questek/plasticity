@@ -335,6 +335,15 @@ pcout (std::cout, dealii::Utilities::MPI::this_mpi_process(MPI_COMM_WORLD)==0)
 
   enableUserMaterialModel = parameter_handler.get_bool("Enable User Material Model");
 
+  //A relative library path is relative to the directory of the input file
+  externalConstitutiveLibrary = parameter_handler.get("External Constitutive Library");
+  if (!externalConstitutiveLibrary.empty() && externalConstitutiveLibrary[0] != '/'){
+    const std::size_t slash = inputfile.find_last_of('/');
+    externalConstitutiveLibrary = (slash == std::string::npos ? std::string("./") : inputfile.substr(0, slash + 1)) + externalConstitutiveLibrary;
+  }
+  externalConstitutiveModel = parameter_handler.get("External Constitutive Model");
+  externalConstitutiveOptions = parameter_handler.get("External Constitutive Options");
+
   enableUserMaterialModel1 = parameter_handler.get_bool("Enable User Material Model 1");
   numberofUserMatConstants1=parameter_handler.get_integer("Number of User Material Constants 1");
   numberofUserMatStateVar1=parameter_handler.get_integer("Number of User Material State Variables 1");
@@ -921,6 +930,10 @@ void userInputParameters::declare_parameters(dealii::ParameterHandler & paramete
   parameter_handler.declare_entry("Number of Phases","1",dealii::Patterns::Integer(1,4),"Number of phases in the sample, 1 to 4");
 
   parameter_handler.declare_entry("Enable User Material Model","false",dealii::Patterns::Bool(),"Flag to indicate if User Material Model is enabled");
+
+  parameter_handler.declare_entry("External Constitutive Library","",dealii::Patterns::Anything(),"Shared library with an external constitutive model, relative to the input file; empty uses the built-in model");
+  parameter_handler.declare_entry("External Constitutive Model","",dealii::Patterns::Anything(),"Model name passed to the external constitutive library");
+  parameter_handler.declare_entry("External Constitutive Options","",dealii::Patterns::Anything(),"Options string passed unchanged to the external constitutive library");
 
   parameter_handler.declare_entry("Enable User Material Model 1","false",dealii::Patterns::Bool(),"Flag to indicate if User Material Model is enabled Phase 1");
   parameter_handler.declare_entry("Number of User Material Constants 1","0",dealii::Patterns::Integer(),"Number of User Material Constants in a Material model Phase 1");

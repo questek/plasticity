@@ -13,6 +13,10 @@ template <int dim>
 void crystalPlasticity<dim>::calculatePlasticity(unsigned int cellID,
   unsigned int quadPtID, unsigned int StiffnessCalFlag)
   {
+    if (externalUpdate){
+      calculateExternalPlasticity(cellID, quadPtID, StiffnessCalFlag);
+      return;
+    }
 
     multiphaseInit(cellID,quadPtID);
     F_tau=F; // Deformation Gradient
