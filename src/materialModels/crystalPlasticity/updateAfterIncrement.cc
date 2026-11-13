@@ -308,6 +308,10 @@ void crystalPlasticity<dim>::updateAfterIncrement()
 		stateVar_conv=stateVar_iter;
 	}
 
+	if (externalUpdate){
+		externalOutputs_conv=externalOutputs_iter;
+	}
+
 	if (this->userInputs.enableAdvancedTwinModel){
 		TwinMaxFlag_conv = TwinMaxFlag_iter;
 		NumberOfTwinnedRegion_conv = NumberOfTwinnedRegion_iter;
@@ -354,6 +358,16 @@ void crystalPlasticity<dim>::updateAfterIncrement()
 					for (unsigned int q=0; q<num_quad_points; ++q){
 						std::vector<double> temp;
 						temp.push_back(cellOrientationMap[cellID]);
+
+						//An external constitutive model writes grain ID, position, then its own outputs
+						if (externalUpdate){
+							temp.push_back(fe_values.get_quadrature_points()[q][0]);
+							temp.push_back(fe_values.get_quadrature_points()[q][1]);
+							temp.push_back(fe_values.get_quadrature_points()[q][2]);
+							temp.insert(temp.end(),externalOutputs_conv[cellID][q].begin(),externalOutputs_conv[cellID][q].end());
+							addToQuadratureOutput(temp);
+							continue;
+						}
 
 						if (!this->userInputs.enableAdvancedTwinModel){
 							temp.push_back(phase[cellID][q]);
