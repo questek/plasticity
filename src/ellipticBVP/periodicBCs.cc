@@ -6,6 +6,7 @@
 //loop over increments and solve each increment
 template <int dim>
 void ellipticBVP<dim>::setPeriodicity(){
+#ifdef DEAL_II_WITH_P4EST
   //This functions connects the periodic faces to each other, and add those dofs as ghost cells of the other face.
   std::vector<GridTools::PeriodicFacePair<typename parallel::distributed::Triangulation<dim>::cell_iterator> > periodicity_vector;
 
@@ -17,6 +18,10 @@ void ellipticBVP<dim>::setPeriodicity(){
 
   triangulation.add_periodicity(periodicity_vector);
   pcout << "periodic facepairs: " << periodicity_vector.size() << std::endl;
+#endif
+  // A shared triangulation skips add_periodicity: every rank holds every cell, so no periodic
+  // ghost layer is needed, but refinement is not balanced across periodic faces as p4est
+  // balances it, so indentation refinement that reaches one periodic face gives a different mesh.
 }
 
 template <int dim>

@@ -87,7 +87,12 @@ protected:
   userInputParameters userInputs;
 
   //FE data structres
+#ifdef DEAL_II_WITH_P4EST
   parallel::distributed::Triangulation<dim> triangulation,triangulation2;
+#else
+  // Without p4est every rank stores the whole mesh; ownership is split in p4est's z-order.
+  parallel::shared::Triangulation<dim> triangulation,triangulation2;
+#endif
   FESystem<dim>      FE;
   FESystem<dim>      FE_Scalar;
   DoFHandler<dim>    dofHandler;
