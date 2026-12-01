@@ -4,9 +4,8 @@
 //initialize post processed field projection
 template <int dim>
 void ellipticBVP<dim>::initProjection(){
-  //return if no post processing fields
-  if (numPostProcessedFields==0) return;
-  if (!userInputs.writeOutput) return;
+  //return if no post processing fields, unless indentation needs the arrays initialized below
+  if ((numPostProcessedFields==0 || !userInputs.writeOutput) && !userInputs.enableIndentationBCs) return;
 
   //create and initialize post processing field vectors
   for (unsigned int field=0; field<numPostProcessedFields; field++){
