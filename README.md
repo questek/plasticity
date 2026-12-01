@@ -5,6 +5,46 @@ PRISMS-Plasticity
 <B>User registration link:</B> https://goo.gl/forms/dkAdtoHzd1qsKJ673 <br>
 <B>Tutorial Videos:</B> https://www.youtube.com/playlist?list=PL4yBCojM4Swqy4FRteqxHWSiM1uiOOesj <br>
 
+<B>About this fork:</B>
+
+  This fork tracks https://github.com/prisms-center/plasticity and adds the following. The rest
+  of this file is upstream's.
+
+  + <B>External constitutive models.</B> A crystal plasticity constitutive model can be built
+  as a separate shared library and loaded at run time, so it is compiled without this code
+  base. The C interface is include/prisms_external_cp.h, which states the lifecycle, the array
+  layouts and the rules a library must follow. A reference model, built with a C compiler
+  only, is in applications/externalConstitutiveModels/elastic, and
+  applications/crystalPlasticity/fcc/simpleTension_ExternalElastic runs it.
+  + <B>Solver options</B>, whose defaults keep upstream's behavior: Linear Preconditioner
+  (jacobi, block-jacobi, amg), Preconditioner Rebuild Interval, AMG Strong Threshold, Krylov
+  Method (bicg, bicgstab, gmres, cg), Adaptive Linear Tolerance, Use Line Search with its Armijo
+  constant and backtrack limit, and Abort on unconverged increment. Adaptive time stepping
+  retakes a failed increment from its starting displacement field; continuumPlasticity's
+  enhanced-strain field Alpha is not restored.
+  + <B>Deck validation</B> at parse time, for example list lengths against declared counts, and
+  fixes for uninitialized state, rank-local failures that left other ranks blocked, and
+  quadrature output write failures.
+  + <B>Builds without p4est.</B> The crystal plasticity application builds against a deal.II
+  configured without p4est; continuumPlasticity still requires p4est. Without it, the mesh is a
+  shared triangulation: every rank holds the whole mesh and owns a partition of its cells.
+  Refinement is not balanced across periodic faces as p4est balances it, so a periodic deck
+  whose indentation refinement reaches one periodic face gets a different mesh.
+
+  To run a deck with an external constitutive model:
+  1. Build the library against include/prisms_external_cp.h, exporting only its three
+  functions. The reference model's CMakeLists.txt shows how.
+  2. Set these keys in the deck:
+  + External Constitutive Library: path to the shared library, relative to the deck
+  + External Constitutive Model: model name, passed to the library
+  + External Constitutive Options: optional, passed to the library unchanged
+  + Enable User Material Model, and Enable User Material Model N for each phase N, set to true
+  + the User Material Constants and State Variables keys for each phase, which the library reads
+  3. Run main as usual. The solver checks the library's interface version on every rank
+  before increment 0 and stops, naming both versions, if they differ. Decks that enable
+  the host's own twinning are refused; a library may model twinning in its own state
+  variables.
+
 <B>What is PRISMS-Plasticity?</B>
 
   PRISMS-Plasticity is a Finite Element Method (FEM) code for solving boundary value
