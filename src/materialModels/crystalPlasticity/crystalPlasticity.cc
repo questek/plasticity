@@ -11,6 +11,12 @@ T(dim,dim),
 P(dim,dim)
 {
     initCalled = false;
+    // Summed over the ranks after each increment, also on a rank that owns no cells and so never
+    // calls init()
+    local_strain.reinit(dim,dim);
+    local_stress.reinit(dim,dim);
+    global_strain.reinit(dim,dim);
+    global_stress.reinit(dim,dim);
 
     //post processing
     ellipticBVP<dim>::postprocessed_solution_names.push_back("Eqv_stress");
