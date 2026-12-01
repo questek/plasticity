@@ -3,7 +3,7 @@
 
 #ifndef CONTINUUMPLASTICITY_TEMPLATE_INSTANTIATION
 #define CONTINUUMPLASTICITY_TEMPLATE_INSTANTIATION
-template class continuumPlasticity<2>;
+// 3D only: the enhanced-strain modes are three-dimensional.
 template class continuumPlasticity<3>;
 #endif
 

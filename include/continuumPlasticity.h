@@ -52,7 +52,7 @@ class continuumPlasticity : public ellipticBVP<dim>
   void updateBeforeIteration();
   void writeQuadratureOutput(std::string _outputDirectory, unsigned int _currentIncrement);
   void addToQuadratureOutput(std::vector<double>& _QuadOutputs);
-  void updateBeforeIncrement();
+  void updateBeforeIncrement() override;
 
   /**
    *Deformation gradient tensor
@@ -97,7 +97,7 @@ class continuumPlasticity : public ellipticBVP<dim>
   */
   FullMatrix<double> global_strain;
 
-  double local_microvol,microvol;
+  double local_microvol = 0.0, microvol = 0.0;
 
   std::vector< std::vector< FullMatrix<double> > > CauchyStress;
 
@@ -156,7 +156,7 @@ class continuumPlasticity : public ellipticBVP<dim>
   /**
   *Marker to show if the plasticity should be neglected in the current iteration.
   */
-  bool pausePlastic;
+  bool pausePlastic = false;
   /**
    *Vector of variables/parameters for the elastic strain energy density function (pfunction).
    */

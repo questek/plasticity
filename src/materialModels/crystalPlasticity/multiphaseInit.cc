@@ -3,6 +3,12 @@
 template <int dim>
 void crystalPlasticity<dim>::multiphaseInit(unsigned int cellID,
   unsigned int quadPtID) {
+
+  // Reload only on a phase change: everything below depends on the phase alone.
+  const unsigned int phaseKey = this->userInputs.enableMultiphase ? phase[cellID][quadPtID] : 0u;
+  if (loadedPhase == phaseKey) return;
+  loadedPhase = phaseKey;
+
   elasticStiffnessMatrix.reinit(2 * dim, 2 * dim);
   if (!this->userInputs.enableMultiphase){
     enableTwinning=this->userInputs.enableTwinning1;
@@ -357,6 +363,12 @@ void crystalPlasticity<dim>::multiphaseInit(unsigned int cellID,
       }
 
 
+    }
+    else{
+      abortOnRankLocalFailure("multiphaseInit: phase label "+std::to_string(phaseMaterial)+
+        " at rank "+std::to_string(Utilities::MPI::this_mpi_process(this->mpi_communicator))+
+        ", local cell "+std::to_string(cellID)+", quadrature point "+std::to_string(quadPtID)+
+        " has no dispatch branch; the solver implements phases 1 to 4.");
     }
   }
 

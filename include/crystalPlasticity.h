@@ -5,6 +5,13 @@
 //dealii headers
 #include "ellipticBVP.h"
 
+// A throw on one rank would leave the others blocked in the next collective.
+[[noreturn]] inline void abortOnRankLocalFailure(const std::string &msg) {
+  std::cerr << "\nFATAL (rank-local): " << msg << std::endl;
+  MPI_Abort(MPI_COMM_WORLD, 1);
+  std::abort();
+}
+
 typedef struct {
   FullMatrix<double> m_alpha,n_alpha, eulerAngles2;
 } materialProperties;
@@ -13,6 +20,8 @@ typedef struct {
 template <int dim>
 class crystalPlasticity : public ellipticBVP<dim>
 {
+  static_assert(dim == 3, "crystalPlasticity supports dim == 3 only.");
+
 public:
   /**
   *crystalPlasticity class constructor.
@@ -78,13 +87,13 @@ private:
   void getElementalValues(FEValues<dim>&fe_values, unsigned int dofs_per_cell, unsigned int num_quad_points, FullMatrix<double>&elementalJacobian, Vector<double>&elementalResidual);
   void updateAfterIncrement();
   void updateBeforeIteration();
-  void updateBeforeIncrement();
+  void updateBeforeIncrement() override;
   void writeQuadratureOutput(std::string _outputDirectory, unsigned int _currentIncrement);
   void addToQuadratureOutput(std::vector<double>& _QuadOutputs);
   /**
   *calculates the rotation matrix (OrientationMatrix) from the rodrigues vector (r)
   */
-  void odfpoint(FullMatrix <double> &OrientationMatrix,Vector<double> r);
+  void odfpoint(FullMatrix <double> &OrientationMatrix,const Vector<double> &r);
   /**
   *calculates the vector form (Voigt Notation) of the symmetric matrix A
   */
@@ -180,13 +189,15 @@ private:
   /**
   * Tangent modulus dPK1/dF
   */
-  Tensor<4,dim,double> dP_dF;
-  double No_Elem, N_qpts,local_F_e,local_F_r,F_e,F_r,local_microvol,microvol,F_s,local_F_s,F_T;
+  Tensor<4,3,double> dP_dF;
+  double No_Elem, N_qpts,local_F_e,local_F_r,F_e,F_r,local_microvol = 0.0,microvol = 0.0,F_s,local_F_s,F_T;
   std::vector<std::vector<double> > outputQuadrature;
   /**
   * Stores original crystal orientations as rodrigues vectors by element number and quadratureID
   */
   std::vector<std::vector<  Vector<double> > >  rot_conv,rot_iter,rot;
+  // Phase whose constants multiphaseInit last loaded; invalid_unsigned_int means none.
+  unsigned int loadedPhase = numbers::invalid_unsigned_int;
   /**
   * Stores deformed crystal orientations as rodrigues vectors by element number and quadratureID
   */

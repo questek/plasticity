@@ -25,6 +25,11 @@ ellipticBVP<dim>::ellipticBVP (userInputParameters _userInputs):
   currentIncrement(0),
   resetIncrement(false),
   loadFactorSetByModel(1.0),
+  linearForcingTerm(-1.0),
+  previousResidualNorm(-1.0),
+  jacobianSparsityBuilt(false),
+  sparsityBuiltFromHangingNodesOnly(false),
+  solvesSincePreconditionerBuild(0),
   totalLoadFactor(0.0),
   pcout (std::cout, Utilities::MPI::this_mpi_process(MPI_COMM_WORLD)==0),
   computing_timer (pcout, TimerOutput::summary, TimerOutput::wall_times),
@@ -39,7 +44,8 @@ ellipticBVP<dim>::ellipticBVP (userInputParameters _userInputs):
     cycleTime=4*userInputs.quarterCycleTime;
   totalIncrements=std::round(totalT/delT);
   if(userInputs.enableTabularPeriodicBCs)
-    periodicTotalIncrements=userInputs.periodicTabularTime/delT;
+    // Rounded: the plain conversion truncates 0.7/0.05 to 13.
+    periodicTotalIncrements=std::round(userInputs.periodicTabularTime/delT);
 }
 
 //destructor

@@ -3,6 +3,21 @@
 #include <fstream>
 
 
+template <int dim>
+void ellipticBVP<dim>::requireInputFileOpen(bool opened,
+                                            const std::string &path,
+                                            const std::string &what,
+                                            const std::string &consequence) const
+{
+  const unsigned int failedHere = opened ? 0u : 1u;
+  const unsigned int failedAnywhere = Utilities::MPI::sum(failedHere, mpi_communicator);
+  AssertThrow(failedAnywhere == 0,
+              ExcMessage("Unable to open " + what + " '" + path + "' on " +
+                         std::to_string(failedAnywhere) + " of " +
+                         std::to_string(Utilities::MPI::n_mpi_processes(mpi_communicator)) +
+                         " rank(s). " + consequence));
+}
+
 //initialize all FE objects and data structures
 template <int dim>
 void ellipticBVP<dim>::init(){
@@ -78,6 +93,9 @@ void ellipticBVP<dim>::init(){
     bcDataFile.open(userInputs.Periodic_BCfilename);
     id=0;
     //read data
+    requireInputFileOpen(bcDataFile.is_open(), userInputs.Periodic_BCfilename,
+                         "the periodic BC file",
+                         "Periodic BCs are enabled, so this file is required.");
     if (bcDataFile.is_open()){
       //It has 4 lines of headers as explanation
       for (unsigned int i=0; i<4; i++) std::getline (bcDataFile,line);
@@ -123,10 +141,6 @@ void ellipticBVP<dim>::init(){
         id=id+1;
       }
 
-    }
-    else{
-      pcout << "Unable to open Periodic BCfilename \n";
-      exit(1);
     }
     bcDataFile.close();
 
@@ -208,6 +222,9 @@ void ellipticBVP<dim>::init(){
       //read 5 header lines for documentation for now!!!
       // read 4 data lines for now!!
 
+      requireInputFileOpen(IndentationBCfile.is_open(), userInputs.Indentation_BCfilename,
+                           "the Indentation boundary condition file",
+                           "Use Indentation BCs is true, so this file is required.");
       if (IndentationBCfile.is_open()){
             KeyPosIndenter.resize(userInputs.indentationKeyFrames);
             initPosIndenter.resize(dim);
@@ -226,6 +243,36 @@ void ellipticBVP<dim>::init(){
                 std::stringstream ss(line);
                 if (i == 0) {
                         ss>>indenterShape>>indenterSize>>temp>>indenterTolerance>>roughTemp;
+                        // A short line would otherwise read as zeros.
+                        AssertThrow(!ss.fail(),
+                          dealii::ExcMessage(
+                            "Indentation BC file '" + userInputs.Indentation_BCfilename +
+                            "': cannot read the five fields (shape size face tolerance rough) from the "
+                            "parameter line \"" + line + "\"."));
+                        AssertThrow(temp >= 1 && temp <= 2 * dim,
+                          dealii::ExcMessage(
+                            "Indentation BC file '" + userInputs.Indentation_BCfilename +
+                            "': indenter face is " + std::to_string(temp) +
+                            "; it must be 1 to " + std::to_string(2 * dim) + "."));
+                        // std::to_string formats with %f, which prints a 1e-8 tolerance as 0.000000.
+                        const auto asText = [](double v) { std::ostringstream s; s << v; return s.str(); };
+                        AssertThrow(indenterSize > 0.0,
+                          dealii::ExcMessage(
+                            "Indentation BC file '" + userInputs.Indentation_BCfilename +
+                            "': indenter size is " + asText(indenterSize) +
+                            "; it must be positive."));
+                        AssertThrow(indenterTolerance >= 0.0,
+                          dealii::ExcMessage(
+                            "Indentation BC file '" + userInputs.Indentation_BCfilename +
+                            "': indenter tolerance is " +
+                            asText(indenterTolerance) + "; it must be zero or more."));
+                        // Obstacle() has no default case and its Assert is compiled out in Release, so an
+                        // unknown shape would silently mean no contact.
+                        AssertThrow(indenterShape <= 2,
+                          dealii::ExcMessage(
+                            "Indentation BC file '" + userInputs.Indentation_BCfilename +
+                            "': indenter shape is " + std::to_string(indenterShape) +
+                            "; valid shapes are 0, 1 and 2."));
                         indenterFace = temp - 1;
                         indentDof = (int)(temp - 1) / (int)2;
                         if (roughTemp == 0) {
@@ -252,10 +299,19 @@ void ellipticBVP<dim>::init(){
                         KeyPosIndenter[i-1](0)=tem1;
                         KeyPosIndenter[i-1](1)=tem2;
                     }
-                    pcout<<KeyPosIndenter[i-1](0)<<" "<<KeyPosIndenter[i-1](1)<<" "<<KeyPosIndenter[i-1](2)<<"\n";
+                    // A short row would otherwise read as (0,0,0).
+                    AssertThrow(!ss.fail(),
+                      dealii::ExcMessage(
+                        "Indentation BC file '" + userInputs.Indentation_BCfilename +
+                        "': cannot read " + std::to_string(dim) + " position components from key-frame "
+                        "line " + std::to_string(i) + ", \"" + line + "\"."));
+                    // KeyPosIndenter holds Point<dim>, so component 2 exists only in 3D.
+                    pcout<<KeyPosIndenter[i-1](0)<<" "<<KeyPosIndenter[i-1](1);
+                    if (dim==3) pcout<<" "<<KeyPosIndenter[i-1](2);
+                    pcout<<"\n";
                 }
             }
-            for (unsigned int i=0; i<3; i++){
+            for (unsigned int i=0; i<dim; i++){
 //                currentPosIndenter[i] = initPosIndenter[i];
 //                prevPosIndenter[i] = initPosIndenter[i];
                 currentPosIndenter[i] = KeyPosIndenter[0](i);
@@ -328,6 +384,10 @@ void ellipticBVP<dim>::init(){
       std::ifstream BCfile(userInputs.BCfilename);
 
       //read data
+      requireInputFileOpen(BCfile.is_open(), userInputs.BCfilename,
+                           "BCfilename",
+                           "Simple or cyclic BCs are enabled, so this file is required. A relative"
+                           " path is resolved from the directory the solver runs in.");
       if (BCfile.is_open()){
         pcout << "Reading boundary conditions\n";
         //skip header lines
@@ -357,6 +417,9 @@ void ellipticBVP<dim>::init(){
       deluNodalDisplacement.resize(userInputs.numberOfNodalBCs);
 
       //read data
+      requireInputFileOpen(BCfileNodal.is_open(), userInputs.nodalDisplacement_BCfilename,
+                           "the nodal displacement BC file",
+                           "Nodal displacement BCs are enabled, so this file is required.");
       if (BCfileNodal.is_open()){
         pcout << "Reading Nodal boundary conditions\n";
         for (unsigned int i=0; i<userInputs.numberOfNodalBCs; i++){
@@ -392,6 +455,9 @@ void ellipticBVP<dim>::init(){
       //open data file to boundary displacements
       bcDataFile.open(userInputs.Tabular_BCfilename);
       //read data
+      requireInputFileOpen(bcDataFile.is_open(), userInputs.Tabular_BCfilename,
+                           "the tabular BC file",
+                           "Tabular BCs are enabled, so this file is required.");
       if (bcDataFile.is_open()){
         //read data
         id=0;
@@ -407,10 +473,6 @@ void ellipticBVP<dim>::init(){
           id=id+1;
         }
       }
-      else{
-        pcout << "Unable to open Tabular_BCfilename \n";
-        exit(1);
-      }
 
       bcDataFile.close();
     }
@@ -421,6 +483,9 @@ void ellipticBVP<dim>::init(){
       //open data file to boundary displacements
       bcDataFile.open(userInputs.Tabular_NeumannBCfilename);
       //read data
+      requireInputFileOpen(bcDataFile.is_open(), userInputs.Tabular_NeumannBCfilename,
+                           "the tabular Neumann BC file",
+                           "Tabular Neumann BCs are enabled, so this file is required.");
       if (bcDataFile.is_open()){
         //read data
         id=0;
@@ -432,10 +497,6 @@ void ellipticBVP<dim>::init(){
           //cout<<id<<'\t'<<bc_new[id][0]<<'\t'<<bc_new[id][1]<<'\t'<<bc_new[id][2]<<'\n';
           id=id+1;
         }
-      }
-      else{
-        pcout << "Unable to open Tabular_NeumannBCfilename \n";
-        exit(1);
       }
 
       bcDataFile.close();
@@ -450,6 +511,9 @@ void ellipticBVP<dim>::init(){
       bcDataFile.open(userInputs.DIC_BCfilename1);
       //read data
       id=0;
+      requireInputFileOpen(bcDataFile.is_open(), userInputs.DIC_BCfilename1,
+                           "DIC BC file 1",
+                           "DIC BCs are enabled, so all four DIC files are required.");
       if (bcDataFile.is_open()){
         //read data
         while (getline (bcDataFile,line) && id<(userInputs.Y_dic)){
@@ -463,10 +527,6 @@ void ellipticBVP<dim>::init(){
           id=id+1;
         }
       }
-      else{
-        pcout << "Unable to open DIC_BCfilename1 \n";
-        exit(1);
-      }
 
       bcDataFile.close();
 
@@ -476,6 +536,9 @@ void ellipticBVP<dim>::init(){
       bcDataFile.open(userInputs.DIC_BCfilename2);
       //read data
       id=0;
+      requireInputFileOpen(bcDataFile.is_open(), userInputs.DIC_BCfilename2,
+                           "DIC BC file 2",
+                           "DIC BCs are enabled, so all four DIC files are required.");
       if (bcDataFile.is_open()){
         //read data
         while (getline (bcDataFile,line) && id<(userInputs.Y_dic)){
@@ -489,10 +552,6 @@ void ellipticBVP<dim>::init(){
           id=id+1;
         }
       }
-      else{
-        pcout << "Unable to open DIC_BCfilename2 \n";
-        exit(1);
-      }
 
       bcDataFile.close();
 
@@ -501,6 +560,9 @@ void ellipticBVP<dim>::init(){
       bcDataFile.open(userInputs.DIC_BCfilename3);
       //read data
       id=0;
+      requireInputFileOpen(bcDataFile.is_open(), userInputs.DIC_BCfilename3,
+                           "DIC BC file 3",
+                           "DIC BCs are enabled, so all four DIC files are required.");
       if (bcDataFile.is_open()){
         //read data
         while (getline (bcDataFile,line) && id<(userInputs.X_dic)){
@@ -514,10 +576,6 @@ void ellipticBVP<dim>::init(){
           id=id+1;
         }
       }
-      else{
-        pcout << "Unable to open DIC_BCfilename3 \n";
-        exit(1);
-      }
 
       bcDataFile.close();
 
@@ -526,6 +584,9 @@ void ellipticBVP<dim>::init(){
       bcDataFile.open(userInputs.DIC_BCfilename4);
       //read data
       id=0;
+      requireInputFileOpen(bcDataFile.is_open(), userInputs.DIC_BCfilename4,
+                           "DIC BC file 4",
+                           "DIC BCs are enabled, so all four DIC files are required.");
       if (bcDataFile.is_open()){
         //read data
         while (getline (bcDataFile,line) && id<(userInputs.X_dic)){
@@ -538,10 +599,6 @@ void ellipticBVP<dim>::init(){
           //cout<<id<<'\t'<<bc_new[id][0]<<'\t'<<bc_new[id][1]<<'\t'<<bc_new[id][2]<<'\n';
           id=id+1;
         }
-      }
-      else{
-        pcout << "Unable to open DIC_BCfilename4 \n";
-        exit(1);
       }
 
       bcDataFile.close();

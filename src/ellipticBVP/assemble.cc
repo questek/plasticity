@@ -7,7 +7,7 @@ void ellipticBVP<dim>::assemble(){
 
   //local variables
   QGauss<dim>  quadrature(userInputs.quadOrder);
-  FEValues<dim> fe_values (FE, quadrature, update_values | update_gradients | update_JxW_values);
+  FEValues<dim> fe_values (FE, quadrature, update_gradients | update_JxW_values);
   const unsigned int   dofs_per_cell   = FE.dofs_per_cell;
   const unsigned int   num_quad_points = quadrature.size();
   FullMatrix<double>   elementalJacobian (dofs_per_cell, dofs_per_cell);
@@ -17,7 +17,11 @@ void ellipticBVP<dim>::assemble(){
   //apply Dirichlet BC's
   applyDirichletBCs();
 
-  if(userInputs.enablePeriodicBCs){
+  // The three periodic constraint graphs share one sparsity pattern, so it is built once.
+  // Indentation merges an active-set-dependent constraint set and rebuilds it every iteration.
+  if(userInputs.enablePeriodicBCs &&
+     (userInputs.enableIndentationBCs || !jacobianSparsityBuilt)){
+    jacobianSparsityBuilt = true;
     DynamicSparsityPattern dsp (locally_relevant_dofs_Mod);
     DoFTools::make_sparsity_pattern (dofHandler, dsp, constraints, false);
     #if ((DEAL_II_VERSION_MAJOR < 9)||((DEAL_II_VERSION_MINOR < 3)&&(DEAL_II_VERSION_MAJOR==9)))

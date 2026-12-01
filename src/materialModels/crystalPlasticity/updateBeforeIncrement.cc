@@ -3,6 +3,9 @@
 template <int dim>
 void crystalPlasticity<dim>::updateBeforeIncrement()
 {
+  // The base advances the indenter.
+  ellipticBVP<dim>::updateBeforeIncrement();
+
   microvol=0.0;
   local_strain = 0.0;
   local_stress = 0.0;
@@ -29,10 +32,6 @@ void crystalPlasticity<dim>::updateBeforeIncrement()
     this->deltaF.add(-1,this->Fprev); //deltaF=F-Fprev
 
     this->Fprev=this->F;
-    if (this->userInputs.enableIndentationBCs){
-        this->pcout << "enableIndentationBCs\n";
-        this->updateIndentPos();
-    }
   }
 
   //call base class project() function to project post processed fields
