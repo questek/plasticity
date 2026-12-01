@@ -127,6 +127,14 @@ pcout (std::cout, dealii::Utilities::MPI::this_mpi_process(MPI_COMM_WORLD)==0)
   targetVelGrad.push_back(dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Velocity gradient row 1"))));
   targetVelGrad.push_back(dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Velocity gradient row 2"))));
   targetVelGrad.push_back(dealii::Utilities::string_to_double(dealii::Utilities::split_string_list(parameter_handler.get("Velocity gradient row 3"))));
+  if (useVelocityGrad){
+    for (unsigned int i=0;i<3;i++){
+      if (targetVelGrad[i].size()<3){
+        throw std::runtime_error("\"Use velocity gradient BC\" is on, but deck parameter \"Velocity gradient row "
+          +std::to_string(i+1)+"\" lists "+std::to_string(targetVelGrad[i].size())+" value(s); each row needs 3.");
+      }
+    }
+  }
 
   enableTabularBCs=parameter_handler.get_bool("Use Tabular BCs");
   Tabular_BCfilename=parameter_handler.get("Tabular Boundary condition filename");
