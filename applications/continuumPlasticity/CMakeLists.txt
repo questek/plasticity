@@ -61,8 +61,14 @@ DEAL_II_SETUP_TARGET(PLibrary)
 ADD_EXECUTABLE(${TARGET} ${TARGET}.cc)
 DEAL_II_SETUP_TARGET(${TARGET})
 
+# The archive goes first: it is what references PLibrary, which a linker that defaults to
+# --as-needed would otherwise drop.
+if (${CMAKE_BUILD_TYPE} STREQUAL "Release")
+	TARGET_LINK_LIBRARIES(main ${CMAKE_SOURCE_DIR}/../../libprisms_cp.a)
+else()
+	TARGET_LINK_LIBRARIES(main ${CMAKE_SOURCE_DIR}/../../libprisms_cp_debug.a)
+endif()
 TARGET_LINK_LIBRARIES(${TARGET} ${DEAL_II_LIBRARIES} PLibrary)
-TARGET_LINK_LIBRARIES(main ${CMAKE_SOURCE_DIR}/../../libprisms_cp_debug.a)
 
 ADD_CUSTOM_TARGET(run
   COMMAND ${TARGET} -pc_type jacobi
