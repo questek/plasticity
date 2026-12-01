@@ -267,24 +267,17 @@ void crystalPlasticity<dim>::init2(unsigned int num_quad_points)
 
 
   if (this->userInputs.enableUserMaterialModel){
-    if (this->userInputs.enableUserMaterialModel1){
-      if (this->userInputs.numberofUserMatStateVar1==0){
-        n_UserMatStateVar_SinglePhase=1;
-        stateVar_init.reinit(n_UserMatStateVar_SinglePhase);
-        stateVar_init=0;
-      }
-      else{
-        n_UserMatStateVar_SinglePhase=this->userInputs.numberofUserMatStateVar1;
-        stateVar_init.reinit(n_UserMatStateVar_SinglePhase);
-        for (unsigned int i=0;i<n_UserMatStateVar_SinglePhase;i++){
-          stateVar_init(i)=this->userInputs.UserMatStateVar1[i];
-        }
-      }
-    }
-    else{
+    if (this->userInputs.numberofUserMatStateVar1==0){
       n_UserMatStateVar_SinglePhase=1;
       stateVar_init.reinit(n_UserMatStateVar_SinglePhase);
       stateVar_init=0;
+    }
+    else{
+      n_UserMatStateVar_SinglePhase=this->userInputs.numberofUserMatStateVar1;
+      stateVar_init.reinit(n_UserMatStateVar_SinglePhase);
+      for (unsigned int i=0;i<n_UserMatStateVar_SinglePhase;i++){
+        stateVar_init(i)=this->userInputs.UserMatStateVar1[i];
+      }
     }
   }
 

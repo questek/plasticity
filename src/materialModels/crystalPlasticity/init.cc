@@ -293,24 +293,17 @@ void crystalPlasticity<dim>::init(unsigned int num_quad_points)
   }
 
   if (this->userInputs.enableUserMaterialModel){
-    if (this->userInputs.enableUserMaterialModel1){
-      if (this->userInputs.numberofUserMatStateVar1==0){
-        n_UserMatStateVar_SinglePhase=1;
-        stateVar_init.reinit(n_UserMatStateVar_SinglePhase);
-        stateVar_init=0;
-      }
-      else{
-        n_UserMatStateVar_SinglePhase=this->userInputs.numberofUserMatStateVar1;
-        stateVar_init.reinit(n_UserMatStateVar_SinglePhase);
-        for (unsigned int i=0;i<n_UserMatStateVar_SinglePhase;i++){
-          stateVar_init(i)=this->userInputs.UserMatStateVar1[i];
-        }
-      }
-    }
-    else{
+    if (this->userInputs.numberofUserMatStateVar1==0){
       n_UserMatStateVar_SinglePhase=1;
       stateVar_init.reinit(n_UserMatStateVar_SinglePhase);
       stateVar_init=0;
+    }
+    else{
+      n_UserMatStateVar_SinglePhase=this->userInputs.numberofUserMatStateVar1;
+      stateVar_init.reinit(n_UserMatStateVar_SinglePhase);
+      for (unsigned int i=0;i<n_UserMatStateVar_SinglePhase;i++){
+        stateVar_init(i)=this->userInputs.UserMatStateVar1[i];
+      }
     }
   }
 
@@ -387,16 +380,11 @@ void crystalPlasticity<dim>::init(unsigned int num_quad_points)
       n_Tslip_systems_MultiPhase[1]=n_Tslip_systems;
       n_Tslip_systems_Real_MultiPhase[1]=n_Tslip_systems_Real;
 
-      if (this->userInputs.enableUserMaterialModel2){
-        if (this->userInputs.numberofUserMatStateVar2==0){
-          n_UserMatStateVar=1;
-        }
-        else{
-          n_UserMatStateVar=this->userInputs.numberofUserMatStateVar2;
-        }
+      if (this->userInputs.numberofUserMatStateVar2==0){
+        n_UserMatStateVar=1;
       }
       else{
-        n_UserMatStateVar=1;
+        n_UserMatStateVar=this->userInputs.numberofUserMatStateVar2;
       }
       n_UserMatStateVar_MultiPhase[1]=n_UserMatStateVar;
 
@@ -421,16 +409,11 @@ void crystalPlasticity<dim>::init(unsigned int num_quad_points)
         n_Tslip_systems_MultiPhase[2]=n_Tslip_systems;
         n_Tslip_systems_Real_MultiPhase[2]=n_Tslip_systems_Real;
 
-        if (this->userInputs.enableUserMaterialModel3){
-          if (this->userInputs.numberofUserMatStateVar3==0){
-            n_UserMatStateVar=1;
-          }
-          else{
-            n_UserMatStateVar=this->userInputs.numberofUserMatStateVar3;
-          }
+        if (this->userInputs.numberofUserMatStateVar3==0){
+          n_UserMatStateVar=1;
         }
         else{
-          n_UserMatStateVar=1;
+          n_UserMatStateVar=this->userInputs.numberofUserMatStateVar3;
         }
         n_UserMatStateVar_MultiPhase[2]=n_UserMatStateVar;
 
@@ -455,16 +438,11 @@ void crystalPlasticity<dim>::init(unsigned int num_quad_points)
           n_Tslip_systems_MultiPhase[3]=n_Tslip_systems;
           n_Tslip_systems_Real_MultiPhase[3]=n_Tslip_systems_Real;
 
-          if (this->userInputs.enableUserMaterialModel4){
-            if (this->userInputs.numberofUserMatStateVar4==0){
-              n_UserMatStateVar=1;
-            }
-            else{
-              n_UserMatStateVar=this->userInputs.numberofUserMatStateVar4;
-            }
+          if (this->userInputs.numberofUserMatStateVar4==0){
+            n_UserMatStateVar=1;
           }
           else{
-            n_UserMatStateVar=1;
+            n_UserMatStateVar=this->userInputs.numberofUserMatStateVar4;
           }
           n_UserMatStateVar_MultiPhase[3]=n_UserMatStateVar;
 
@@ -1144,7 +1122,7 @@ void crystalPlasticity<dim>::init(unsigned int num_quad_points)
             s_alpha_conv[cell][q][i]=s0_init1(i);
             s_alpha_iter[cell][q][i]=s0_init1(i);
           }
-          if ((this->userInputs.enableUserMaterialModel)&&(this->userInputs.enableUserMaterialModel1)){
+          if (this->userInputs.enableUserMaterialModel){
             for (unsigned int i=0; i<Max_n_UserMatStateVar_MultiPhase; i++){
               stateVar_conv[cell][q][i]=stateVar_init1(i);
               stateVar_iter[cell][q][i]=stateVar_init1(i);
@@ -1157,7 +1135,7 @@ void crystalPlasticity<dim>::init(unsigned int num_quad_points)
             s_alpha_conv[cell][q][i]=s0_init2(i);
             s_alpha_iter[cell][q][i]=s0_init2(i);
           }
-          if ((this->userInputs.enableUserMaterialModel)&&(this->userInputs.enableUserMaterialModel2)){
+          if (this->userInputs.enableUserMaterialModel){
             for (unsigned int i=0; i<Max_n_UserMatStateVar_MultiPhase; i++){
               stateVar_conv[cell][q][i]=stateVar_init2(i);
               stateVar_iter[cell][q][i]=stateVar_init2(i);
@@ -1169,7 +1147,7 @@ void crystalPlasticity<dim>::init(unsigned int num_quad_points)
             s_alpha_conv[cell][q][i]=s0_init3(i);
             s_alpha_iter[cell][q][i]=s0_init3(i);
           }
-          if ((this->userInputs.enableUserMaterialModel)&&(this->userInputs.enableUserMaterialModel3)){
+          if (this->userInputs.enableUserMaterialModel){
             for (unsigned int i=0; i<Max_n_UserMatStateVar_MultiPhase; i++){
               stateVar_conv[cell][q][i]=stateVar_init3(i);
               stateVar_iter[cell][q][i]=stateVar_init3(i);
@@ -1181,7 +1159,7 @@ void crystalPlasticity<dim>::init(unsigned int num_quad_points)
             s_alpha_conv[cell][q][i]=s0_init4(i);
             s_alpha_iter[cell][q][i]=s0_init4(i);
           }
-          if ((this->userInputs.enableUserMaterialModel)&&(this->userInputs.enableUserMaterialModel4)){
+          if (this->userInputs.enableUserMaterialModel){
             for (unsigned int i=0; i<Max_n_UserMatStateVar_MultiPhase; i++){
               stateVar_conv[cell][q][i]=stateVar_init4(i);
               stateVar_iter[cell][q][i]=stateVar_init4(i);

@@ -137,7 +137,7 @@ void crystalPlasticity<dim>::multiphaseInit(unsigned int cellID,
         powerLawExponentTwin[i]=this->userInputs.powerLawExponentTwin1[i];
       }
 
-      if ((this->userInputs.enableUserMaterialModel)&&(this->userInputs.enableUserMaterialModel1)){
+      if (this->userInputs.enableUserMaterialModel){
         UserMatConstants.reinit(this->userInputs.numberofUserMatConstants1);
         for(unsigned int i=0;i<this->userInputs.numberofUserMatConstants1;i++){
           UserMatConstants(i)=this->userInputs.UserMatConstants1[i];
@@ -209,7 +209,7 @@ void crystalPlasticity<dim>::multiphaseInit(unsigned int cellID,
         powerLawExponentTwin[i]=this->userInputs.powerLawExponentTwin2[i];
       }
 
-      if ((this->userInputs.enableUserMaterialModel)&&(this->userInputs.enableUserMaterialModel2)){
+      if (this->userInputs.enableUserMaterialModel){
         UserMatConstants.reinit(this->userInputs.numberofUserMatConstants2);
         for(unsigned int i=0;i<this->userInputs.numberofUserMatConstants2;i++){
           UserMatConstants(i)=this->userInputs.UserMatConstants2[i];
@@ -282,7 +282,7 @@ void crystalPlasticity<dim>::multiphaseInit(unsigned int cellID,
         powerLawExponentTwin[i]=this->userInputs.powerLawExponentTwin3[i];
       }
 
-      if ((this->userInputs.enableUserMaterialModel)&&(this->userInputs.enableUserMaterialModel3)){
+      if (this->userInputs.enableUserMaterialModel){
         UserMatConstants.reinit(this->userInputs.numberofUserMatConstants3);
         for(unsigned int i=0;i<this->userInputs.numberofUserMatConstants3;i++){
           UserMatConstants(i)=this->userInputs.UserMatConstants3[i];
@@ -355,7 +355,7 @@ void crystalPlasticity<dim>::multiphaseInit(unsigned int cellID,
         powerLawExponentTwin[i]=this->userInputs.powerLawExponentTwin4[i];
       }
 
-      if ((this->userInputs.enableUserMaterialModel)&&(this->userInputs.enableUserMaterialModel4)){
+      if (this->userInputs.enableUserMaterialModel){
         UserMatConstants.reinit(this->userInputs.numberofUserMatConstants4);
         for(unsigned int i=0;i<this->userInputs.numberofUserMatConstants4;i++){
           UserMatConstants(i)=this->userInputs.UserMatConstants4[i];
