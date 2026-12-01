@@ -10,11 +10,19 @@ ellipticBVP<dim>::ellipticBVP (userInputParameters _userInputs):
   triangulation (mpi_communicator,
 		 typename Triangulation<dim>::MeshSmoothing
 		 (Triangulation<dim>::smoothing_on_refinement |
-		  Triangulation<dim>::smoothing_on_coarsening)),
+		  Triangulation<dim>::smoothing_on_coarsening)
+#ifndef DEAL_II_WITH_P4EST
+		 , false, parallel::shared::Triangulation<dim>::partition_zorder
+#endif
+		 ),
   triangulation2 (mpi_communicator,
 		 typename Triangulation<dim>::MeshSmoothing
 		 (Triangulation<dim>::smoothing_on_refinement |
-		  Triangulation<dim>::smoothing_on_coarsening)),
+		  Triangulation<dim>::smoothing_on_coarsening)
+#ifndef DEAL_II_WITH_P4EST
+		 , false, parallel::shared::Triangulation<dim>::partition_zorder
+#endif
+		 ),
   FE (FE_Q<dim>(_userInputs.feOrder), dim),
   FE_Scalar (FE_Q<dim>(_userInputs.feOrder), 1),
   dofHandler (triangulation),
