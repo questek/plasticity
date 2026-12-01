@@ -1194,6 +1194,17 @@ void crystalPlasticity<dim>::init(unsigned int num_quad_points)
 
   }
 
+  if (externalUpdate){
+    unsigned int n_outputs=0, n_scratch=0;
+    for (const auto &p : externalPhases){
+      n_outputs=std::max(n_outputs,p.ecp.n_outputs);
+      n_scratch=std::max(n_scratch,p.ecp.n_scratch);
+    }
+    externalOutputs_conv.resize(num_local_cells,std::vector<std::vector<double> >(num_quad_points,std::vector<double>(n_outputs,0.0)));
+    externalOutputs_iter=externalOutputs_conv;
+    externalScratch.resize(num_local_cells,std::vector<std::vector<double> >(num_quad_points,std::vector<double>(n_scratch,0.0)));
+  }
+
   N_qpts=num_quad_points;
   initCalled=true;
 

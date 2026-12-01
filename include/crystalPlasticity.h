@@ -4,6 +4,7 @@
 
 //dealii headers
 #include "ellipticBVP.h"
+#include "prisms_external_cp.h"
 
 // A throw on one rank would leave the others blocked in the next collective.
 [[noreturn]] inline void abortOnRankLocalFailure(const std::string &msg) {
@@ -84,6 +85,15 @@ private:
   *calculate the stress and tangent modulus
   */
   void calculatePlasticity(unsigned int cellID, unsigned int quadPtID, unsigned int StiffnessCalFlag);
+  /**
+  * Loads the constitutive model library named by "External Constitutive Library", if any, and
+  * initializes its phases on every rank (see include/prisms_external_cp.h)
+  */
+  void loadExternalModel();
+  /**
+  * calculatePlasticity() for a run that uses the external constitutive model
+  */
+  void calculateExternalPlasticity(unsigned int cellID, unsigned int quadPtID, unsigned int StiffnessCalFlag);
   void getElementalValues(FEValues<dim>&fe_values, unsigned int dofs_per_cell, unsigned int num_quad_points, FullMatrix<double>&elementalJacobian, Vector<double>&elementalResidual);
   void updateAfterIncrement();
   void updateBeforeIteration();
@@ -272,6 +282,20 @@ private:
   */
   std::vector<unsigned int> cellOrientationMap;
   void loadOrientations();
+  /**
+  * External constitutive model: the update entry point (null when no library is named) and one
+  * entry per phase, holding the arrays the phase's pointers refer to
+  */
+  decltype(&prisms_ecp_update) externalUpdate = nullptr;
+  struct externalPhase {
+    std::vector<double> slipDirections, slipNormals, stiffness;
+    prisms_ecp_phase ecp;
+  };
+  std::vector<externalPhase> externalPhases;
+  /**
+  * Stores the external model's outputs and scratch values by element number and quadratureID
+  */
+  std::vector<std::vector<std::vector<double> > > externalOutputs_conv, externalOutputs_iter, externalScratch;
 };
 
 #endif

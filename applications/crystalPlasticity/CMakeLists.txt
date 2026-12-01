@@ -73,3 +73,6 @@ elseif(${CMAKE_BUILD_TYPE} STREQUAL "DebugRelease")
 else()
 	TARGET_LINK_LIBRARIES(main ${CMAKE_SOURCE_DIR}/../../libprisms_cp_debug.a)
 endif()
+
+# dlopen, for an external constitutive model library
+TARGET_LINK_LIBRARIES(main ${CMAKE_DL_LIBS})

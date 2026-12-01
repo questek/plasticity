@@ -73,6 +73,7 @@ P(dim,dim)
     ellipticBVP<dim>::postprocessedFieldsAtCellCenters_solution_names.push_back("outputCellCenters_Var28");
     ellipticBVP<dim>::numPostProcessedFieldsAtCellCenters=29; //grainID
 
+    loadExternalModel();
 }
 
 #include "../../../include/crystalPlasticity_template_instantiations.h"
