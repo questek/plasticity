@@ -60,7 +60,8 @@ void ellipticBVP<dim>::setPeriodicityConstraintsInit(){
   IndexSet dof_FZN_1,dof_FZN_2,dof_FZN_3, dof_FZP_1, dof_FZP_2, dof_FZP_3;
 
   unsigned int flagVertices;
-  unsigned int check1,check2;
+  unsigned int check1;
+  double check2;
   unsigned int kFlag=0;
   unsigned int local_num_Edges_nodes;
   unsigned int size_dof_Edge_processor;
