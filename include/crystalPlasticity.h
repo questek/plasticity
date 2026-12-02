@@ -86,6 +86,10 @@ private:
   */
   void calculatePlasticity(unsigned int cellID, unsigned int quadPtID, unsigned int StiffnessCalFlag);
   /**
+  * calculatePlasticity() for a run with "Advanced Twinning Model enabled", on the state from init2()
+  */
+  void calculatePlasticityAdvancedTwin(unsigned int cellID, unsigned int quadPtID, unsigned int StiffnessCalFlag);
+  /**
   * Loads the constitutive model library named by "External Constitutive Library", if any, and
   * initializes its phases on every rank (see include/prisms_external_cp.h)
   */
