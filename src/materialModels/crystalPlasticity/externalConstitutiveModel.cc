@@ -11,11 +11,9 @@
 
 namespace
 {
-  //Reads n vectors, one per line, and normalizes them as init() does for the built-in model:
-  //twice for phase 1 of a multiphase deck, whose vectors init() normalizes again when it copies
-  //them, so the external model sees the same bits
-  bool readSlipVectors(const std::string &fileName, unsigned int n, std::vector<double> &v,
-    unsigned int normalizations)
+  //Reads n vectors, one per line, and normalizes them as init() does for the built-in model, so
+  //the external model sees the same bits
+  bool readSlipVectors(const std::string &fileName, unsigned int n, std::vector<double> &v)
   {
     std::ifstream file(fileName);
     std::string line;
@@ -24,11 +22,9 @@ namespace
     while (id<n && getline(file,line)){
       std::stringstream ss(line);
       ss >> v[3*id] >> v[3*id+1] >> v[3*id+2];
-      for (unsigned int pass=0;pass<normalizations;pass++){
-        const double norm=sqrt(v[3*id]*v[3*id]+v[3*id+1]*v[3*id+1]+v[3*id+2]*v[3*id+2]);
-        for (unsigned int j=0;j<3;j++){
-          v[3*id+j]=v[3*id+j]/norm;
-        }
+      const double norm=sqrt(v[3*id]*v[3*id]+v[3*id+1]*v[3*id+1]+v[3*id+2]*v[3*id+2]);
+      for (unsigned int j=0;j<3;j++){
+        v[3*id+j]=v[3*id+j]/norm;
       }
       id++;
     }
@@ -88,9 +84,8 @@ void crystalPlasticity<dim>::loadExternalModel()
       return;
     }
     externalPhase &p=externalPhases[k-1];
-    const unsigned int normalizations=(k==1 && deck.enableMultiphase) ? 2 : 1;
-    if (!readSlipVectors(directionsFile,nSlip,p.slipDirections,normalizations) ||
-        !readSlipVectors(normalsFile,nSlip,p.slipNormals,normalizations)){
+    if (!readSlipVectors(directionsFile,nSlip,p.slipDirections) ||
+        !readSlipVectors(normalsFile,nSlip,p.slipNormals)){
       error="cannot read "+std::to_string(nSlip)+" slip directions and normals for phase "+number+" from "+directionsFile+" and "+normalsFile;
       return;
     }
