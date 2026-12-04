@@ -1,0 +1,30 @@
+name: ci
+
+# Builds the solver and the reference external constitutive model in the deal.II release our
+# workers use, and runs one built-in-model deck and one plug-in deck (.github/scripts/ci.sh).
+# The repository is public: no secrets, and pull_request (never pull_request_target), so a
+# fork's pull request runs with a read-only token.
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build-and-run:
+    name: Build and run
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    container:
+      image: dealii/dealii:v9.7.1-noble
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: .github/scripts/ci.sh
