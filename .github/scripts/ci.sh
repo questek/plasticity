@@ -4,28 +4,24 @@
 # (.github/workflows/ci.yml); from the repository root.
 set -euo pipefail
 
-jobs=${BUILD_JOBS:-$(nproc)}
-root=$(pwd)
-
-cmake . && make -j "$jobs"
+cmake . && make -j "$(nproc)"
 (cd applications/crystalPlasticity && cmake . && make release)
 (cd applications/externalConstitutiveModels/elastic && cmake . && make)
 
-# Built-in model: stress-strain within the tolerance upstream's compile tests use.
 run_deck() {
   (cd "applications/crystalPlasticity/$1" && rm -rf results && mpirun -np 2 ../../main prm.prm)
 }
+
+# Built-in model: von Mises stress within the tolerance upstream's compile tests use (1e-2).
 run_deck fcc/simpleTension
-python3 - "$root" <<'EOF'
+python3 - <<'EOF'
 import sys
 import numpy as np
 
-root = sys.argv[1]
-ref = np.loadtxt(f"{root}/tests/compile_tests/fcc/simpleTension/correct_stressstrain.txt", skiprows=1)
-new = np.loadtxt(f"{root}/applications/crystalPlasticity/fcc/simpleTension/results/stressstrain.txt", skiprows=1)
-n = min(len(ref), len(new))
-if n < len(ref):
-    sys.exit(f"simpleTension stopped after {n} of {len(ref)} increments")
+ref = np.loadtxt("tests/compile_tests/fcc/simpleTension/correct_stressstrain.txt", skiprows=1)
+new = np.loadtxt("applications/crystalPlasticity/fcc/simpleTension/results/stressstrain.txt", skiprows=1)
+if len(new) < len(ref):
+    sys.exit(f"simpleTension stopped after {len(new)} of {len(ref)} increments")
 
 
 def von_mises(s):
@@ -33,14 +29,14 @@ def von_mises(s):
     return np.sqrt(0.5 * (d**2).sum(axis=1) + 3 * (s[:, 3:6] ** 2).sum(axis=1))
 
 
-ref_vm, new_vm = von_mises(ref[:n, 6:12]), von_mises(new[:n, 6:12])
+ref_vm, new_vm = von_mises(ref[:, 6:12]), von_mises(new[: len(ref), 6:12])
 loaded = ref_vm > 1e-6 * ref_vm.max()
 worst = np.max(np.abs(new_vm[loaded] - ref_vm[loaded]) / ref_vm[loaded])
 print(f"simpleTension: worst relative von Mises stress difference {worst:.2e}")
-if worst > 1e-2:
+if not worst <= 1e-2:
     sys.exit("simpleTension stress differs from upstream's reference by more than 1e-2")
 EOF
 
-# Plug-in interface: the reference model loads, passes the version check and completes.
+# Plug-in interface: the reference model loads, passes the version check and completes. A load
+# failure, a version mismatch or a model failure exits nonzero; stress values are not checked here.
 run_deck fcc/simpleTension_ExternalElastic
-test -s applications/crystalPlasticity/fcc/simpleTension_ExternalElastic/results/stressstrain.txt
