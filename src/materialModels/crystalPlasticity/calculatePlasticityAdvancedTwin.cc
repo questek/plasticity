@@ -8,16 +8,15 @@
 //Multiscale modeling of twinning and detwinning behavior of HCP polycrystals,
 // International Journal of Plasticity, December 2019, 102653.
 //
-//To use this file, one should copy it into the following folder (replacing the original calculatePlasticity.cc inside the following folder with this new one):
-//    plasticity/src/materialModels/crystalPlasticity/
-// Finaly, one should recompile PRISMS-Plasticity.
+//It runs in place of calculatePlasticity() when "Advanced Twinning Model enabled" is true, on the
+//state that init2() sets up.
 //
 //This model includes a multiscale scheme to capture the twinning and detwinning mechanisms during
 //cyclic loading of HCP polycrystals.
 //////////////////////////////////////////////////////////////////////////
 
 template <int dim>
-void crystalPlasticity<dim>::calculatePlasticity(unsigned int cellID,
+void crystalPlasticity<dim>::calculatePlasticityAdvancedTwin(unsigned int cellID,
   unsigned int quadPtID, unsigned int StiffnessCalFlag)
   {
 

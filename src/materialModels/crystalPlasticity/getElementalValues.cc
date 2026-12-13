@@ -143,7 +143,12 @@ void crystalPlasticity<dim>::getElementalValues(FEValues<dim>& fe_values,
 				}
 
 				//Update strain, stress, and tangent for current time step/quadrature point
-				calculatePlasticity(cellID, q, 1);
+				if(this->userInputs.enableAdvancedTwinModel){
+					calculatePlasticityAdvancedTwin(cellID, q, 1);
+				}
+				else{
+					calculatePlasticity(cellID, q, 1);
+				}
 
 				const double JxW_q = fe_values.JxW(q);
 
