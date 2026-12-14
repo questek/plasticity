@@ -32,8 +32,7 @@ set Domain size Z                                = 1.0
 set Use external mesh                            = true
 
 #Name of external mesh file
-#set Name of file containing external mesh        = n10-id2_hex.msh
-set Name of file containing external mesh        = t2.msh
+set Name of file containing external mesh        = n10-id2_hex.msh
 
 #The external mesh parameter: The ratio of defiend region size to the Domain size
 set External mesh parameter        = 0.01
